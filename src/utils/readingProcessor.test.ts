@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { segmentTextManually, parseAIResponse, processTextWithAI } from './readingProcessor';
+import { segmentTextManually, parseAIResponse, planAIImport, processChunkWithAI } from './readingProcessor';
 import type { AIService } from '../services/ai/types';
 
 // ═════════════════════════════════════════════════════════════════════
@@ -167,10 +167,10 @@ describe('parseAIResponse', () => {
 });
 
 // ═════════════════════════════════════════════════════════════════════
-// processTextWithAI
+// processChunkWithAI
 // ═════════════════════════════════════════════════════════════════════
 
-describe('processTextWithAI', () => {
+describe('processChunkWithAI', () => {
   it('deve chamar o serviço de IA e processar a resposta corretamente', async () => {
     const mockJson = JSON.stringify({
       title: 'Decoded Title',
@@ -183,7 +183,7 @@ describe('processTextWithAI', () => {
       generateContent: vi.fn().mockResolvedValue(mockJson)
     };
 
-    const result = await processTextWithAI('This is line 1.', mockService);
+    const result = await processChunkWithAI(planAIImport('This is line 1.').chunks[0], mockService);
 
     expect(result.title).toBe('Decoded Title');
     expect(result.lines).toHaveLength(1);

@@ -1,5 +1,5 @@
 import { todayLocalStr } from './utils/localDate';
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Flame, Plus, Sparkles, Menu, Search, Sun, Moon, ChevronLeft, Timer, RefreshCw, Cloud, Lock, Key, Eye, EyeOff } from 'lucide-react';
 
@@ -8,7 +8,6 @@ import { db, seedInitialData, ensureDefaultPreset, defaultPreset, miningDb } fro
 import type { AppTab, Deck, Card, Note, DeckPreset, CefrExam } from './types';
 
 // Utilitários
-import { calculateNextReview } from './utils/srs';
 import { resolveDeckPreset } from './utils/presets';
 import { getStreak, recordStudy } from './utils/streak';
 import { getDeckStudyableCards as calculateDeckStudyableCards } from './utils/limits';
@@ -40,6 +39,9 @@ import { requestAccessToken, findBackupFile, downloadBackupFile, createBackupFil
 import { encryptData, decryptData } from './utils/crypto';
 import { exportDatabase, getTrackAudioSize, performMergeSync, replaceDatabase, type ExportPayload } from './utils/sync';
 import { syncTrackMedia } from './utils/mediaSync';
+import { recordReview, type UndoReview } from './utils/review';
+import { ensurePersistentStorage } from './utils/persistentStorage';
+import { ReadingImportStatus } from './components/ReadingImportStatus';
 
 // Componentes Shadcn UI
 import { Button } from './components/ui/button';
@@ -314,6 +316,10 @@ function MainApp() {
 
   // --- BUSCA GLOBAL ---
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  useEffect(() => {
+    ensurePersistentStorage().catch(err => console.warn('Armazenamento persistente indisponível:', err));
+  }, []);
 
   // --- SUPORTE A PWA ---
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -827,30 +833,34 @@ function MainApp() {
     setActiveTab('reading');
   };
 
-  const handleGradeCard = async (card: Card, rating: number, duration?: number) => {
+  const lastReviewRef = useRef<Promise<UndoReview> | null>(null);
+
+  const handleGradeCard = async (card: Card, rating: number, duration?: number): Promise<UndoReview | void> => {
     if (cramSessionCards) {
+      lastReviewRef.current = null;
       // Sessão Cram não altera agendamento nem registra revisão
       // (cramSessionCards é uma lista temporária em memória, não salvamos no IndexedDB)
       return;
     }
     const deck = decks?.find(d => d.id === card.deckId);
     const preset = deck ? getDeckPreset(deck) : undefined;
-    const nextFields = calculateNextReview(card, rating, preset);
-    await db.cards.update(card.id, {
-      ...nextFields,
-      updatedAt: Date.now()
-    });
+    const review = recordReview(card, rating, preset, duration);
+    lastReviewRef.current = review;
+    return review;
+  };
 
-    await db.revisions.add({
-      id: crypto.randomUUID(),
-      cardId: card.id,
-      timestamp: Date.now(),
-      rating,
-      ease: nextFields.ease,
-      interval: nextFields.interval,
-      wasNew: card.interval === 0,
-      duration
-    });
+  /** Desfaz a resposta que encerrou a sessão e volta ao estudo com aquele card. */
+  const handleUndoLastReview = async () => {
+    const review = lastReviewRef.current;
+    if (!review) return;
+    lastReviewRef.current = null;
+    try {
+      await (await review)();
+      setCurrentView('study');
+    } catch (err) {
+      console.error('Erro ao desfazer a resposta:', err);
+      toast.error('Não foi possível desfazer a resposta.');
+    }
   };
 
   const handleFinishStudySession = (studiedCount: number) => {
@@ -959,6 +969,7 @@ function MainApp() {
     await db.cards.clear();
     await db.notes.clear();
     await db.revisions.clear();
+    await db.importJobs.clear();
     // Limpar este aparelho não é pedir para apagar os dados da nuvem
     await db.flushDeletionLogs();
     await db.deletions.clear();
@@ -1457,6 +1468,9 @@ function MainApp() {
           </Sheet>
         )}
 
+        {/* Importação de textos em segundo plano */}
+        {currentView === 'dashboard' && !isReadingZenMode && !isKaraokeFullscreen && <ReadingImportStatus />}
+
         {/* Header (Dashboard View) */}
         {currentView === 'dashboard' && !isReadingZenMode && !isKaraokeFullscreen && (
           <header className="flex items-center justify-between p-4 border-b border-border bg-background/80 backdrop-blur-md sticky top-0 z-10 w-full">
@@ -1850,6 +1864,7 @@ function MainApp() {
               cardsStudied={sessionCardsStudied}
               dailyGoal={dailyGoal}
               studiedTodayCount={stats.count}
+              onUndoLast={lastReviewRef.current ? handleUndoLastReview : undefined}
               onBackToDashboard={() => {
                 setCurrentView('dashboard');
                 setSelectedDeckId(null);

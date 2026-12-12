@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Eye, AlertCircle, Volume2, Mic, Lock, Languages, RefreshCw, Pause, Sparkles } from 'lucide-react';
+import { ArrowLeft, Eye, AlertCircle, Volume2, Mic, Lock, Languages, RefreshCw, Pause, Sparkles, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 import type { Card, DeckPreset } from '../types';
@@ -13,6 +13,7 @@ import {
   type DiffChar,
   type DiffWord
 } from '../utils/srs';
+import type { UndoReview } from '../utils/review';
 import { markSpeakingPractice } from '../utils/todayPlan';
 import { areCardSiblings } from '../utils/limits';
 import { Button } from './ui/button';
@@ -50,7 +51,8 @@ const cleanString = (str: string) => {
 interface StudyArenaProps {
   deckName: string;
   cardsToStudy: Card[];
-  onGradeCard: (card: Card, rating: number, duration?: number) => void;
+  /** Devolve a função que desfaz a gravação, quando houver o que desfazer. */
+  onGradeCard: (card: Card, rating: number, duration?: number) => Promise<UndoReview | void>;
   onCancel: () => void;
   onFinishSession: (studiedCount: number) => void;
   studyMode?: 'classic' | 'writing' | 'speaking';
@@ -83,6 +85,14 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
 
   const [activeSelectedGrade, setActiveSelectedGrade] = useState<number | null>(null);
   const [animatingGrade, setAnimatingGrade] = useState<number | null>(null);
+  const [history, setHistory] = useState<{
+    queue: Card[];
+    index: number;
+    studiedCount: number;
+    review: Promise<UndoReview | void>;
+  }[]>([]);
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isUndoingRef = useRef(false);
   const lastKeyTimeRef = useRef<number>(0);
   const mouseDragStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -558,7 +568,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
   };
 
   const handleGrade = (rating: number) => {
-    if (!currentCard) return;
+    if (!currentCard || isUndoingRef.current) return;
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -567,7 +577,12 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
     const maxSec = preset?.maxAnswerSeconds || 60;
     const duration = Math.min(elapsedSeconds, maxSec);
 
-    onGradeCard(currentCard, rating, parseFloat(duration.toFixed(2)));
+    const review = onGradeCard(currentCard, rating, parseFloat(duration.toFixed(2)));
+    review.catch(err => {
+      console.error('Erro ao gravar a resposta:', err);
+      toast.error('Não foi possível gravar a resposta deste cartão.');
+    });
+    setHistory(prev => [...prev, { queue: sessionQueue, index: currentIndex, studiedCount, review }]);
     setStudiedCount(prev => prev + 1);
 
     const nextFields = calculateNextReview(currentCard, rating, preset);
@@ -629,12 +644,36 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
     if (nextIndex < nextQueue.length) {
       setIsFlipped(false);
       setIsAudioTextRevealed(false);
-      setTimeout(() => {
+      advanceTimerRef.current = setTimeout(() => {
+        advanceTimerRef.current = null;
         setCurrentIndex(nextIndex);
       }, 200);
     } else {
       confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
       onFinishSession(studiedCount + 1);
+    }
+  };
+
+  const handleUndo = async () => {
+    const last = history[history.length - 1];
+    // Durante a animação ou a troca de card, o índice ainda vai mudar
+    if (!last || isUndoingRef.current || advanceTimerRef.current || animatingGrade !== null) return;
+    isUndoingRef.current = true;
+    try {
+      const undo = await last.review;
+      if (undo) await undo();
+      stopActiveAudio();
+      setHistory(history.slice(0, -1));
+      setSessionQueue(last.queue);
+      setStudiedCount(last.studiedCount);
+      setIsFlipped(false);
+      setCurrentIndex(last.index);
+      toast.info('Resposta desfeita');
+    } catch (err) {
+      console.error('Erro ao desfazer a resposta:', err);
+      toast.error('Não foi possível desfazer a resposta.');
+    } finally {
+      isUndoingRef.current = false;
     }
   };
 
@@ -804,6 +843,9 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
             lastKeyTimeRef.current = now;
           }
         }
+      } else if (e.key === 'z' || e.key === 'Z') {
+        e.preventDefault();
+        handleUndo();
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         handlePlayAudio();
@@ -811,7 +853,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [isFlipped, onCancel, currentIndex, audioUrl, isPlaying, studyMode, hasCheckedAnswer, typedAnswer, isAnswerCorrect, isAlmostCorrect, speechSimilarity, lockedGrade, activeSelectedGrade]);
+  }, [isFlipped, onCancel, currentIndex, audioUrl, isPlaying, studyMode, hasCheckedAnswer, typedAnswer, isAnswerCorrect, isAlmostCorrect, speechSimilarity, lockedGrade, activeSelectedGrade, animatingGrade, history]);
 
   // Calcular contadores de cartões restantes (estilo Anki)
   const remainingQueue = sessionQueue.slice(currentIndex);
@@ -849,6 +891,17 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
           title="Voltar"
         >
           <ArrowLeft size={18} />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer h-9 w-9 shrink-0"
+          onClick={handleUndo}
+          disabled={history.length === 0}
+          title="Desfazer última resposta (Z)"
+        >
+          <Undo2 size={18} />
         </Button>
 
         {preset?.showTimer && (() => {
@@ -1637,12 +1690,14 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
                 { keys: ['2'], description: 'Avaliar como "Difícil"' },
                 { keys: ['3'], description: 'Avaliar como "Bom"' },
                 { keys: ['4'], description: 'Avaliar como "Fácil"' },
+                { keys: ['Z'], description: 'Desfazer última resposta' },
                 { keys: ['R'], description: 'Repetir Áudio / TTS' },
                 { keys: ['Esc'], description: 'Sair dos estudos' },
               ]
             : [
                 { keys: ['Enter'], description: !hasCheckedAnswer ? 'Verificar resposta' : 'Continuar estudos' },
                 { keys: ['Espaço'], description: !hasCheckedAnswer ? 'Revelar resposta' : 'Continuar estudos' },
+                { keys: ['Z'], description: 'Desfazer última resposta' },
                 { keys: ['R'], description: 'Repetir Áudio / TTS' },
                 { keys: ['Esc'], description: 'Sair dos estudos' },
               ]

@@ -7,6 +7,7 @@ import { downloadPresetFile, openPresetFile, deserializePreset } from '../utils/
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
 import { AlertTriangle } from 'lucide-react';
+import { StorageProtection } from '../components/StorageProtection';
 import { GeminiModelSelect } from '../components/GeminiModelSelect';
 import { useAI } from '../services/ai/AIContext';
 
@@ -1881,6 +1882,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <p className="text-[11px] text-muted-foreground">
           Exporte sua base de dados completa (incluindo áudios e progresso) ou restaure a partir de um arquivo de backup do Memorize.
         </p>
+        <StorageProtection />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
           <Button
             variant="outline"

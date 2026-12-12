@@ -1,6 +1,6 @@
 import { toLocalDateStr, todayLocalStr } from '../utils/localDate';
 import Dexie, { type Table } from 'dexie';
-import type { Deletion, Deck, Card, Note, Revision, DeckPreset, TextResource, ReadingSession, ReadingCollection, ChatMessage, AudioTrack, Playlist, CefrExam, CefrExamAttempt, MiningItem, MinedSentence } from '../types';
+import type { Deletion, ReadingImportJob, Deck, Card, Note, Revision, DeckPreset, TextResource, ReadingSession, ReadingCollection, ChatMessage, AudioTrack, Playlist, CefrExam, CefrExamAttempt, MiningItem, MinedSentence } from '../types';
 
 /** Tabelas que entram na sincronização e no backup. */
 export const SYNCED_TABLES = [
@@ -37,6 +37,7 @@ class MemorizeDatabase extends Dexie {
   minedSentences!: Table<MinedSentence>;
 
   deletions!: Table<Deletion>;
+  importJobs!: Table<ReadingImportJob>;
 
   constructor() {
     super('MemorizeDatabase');
@@ -356,6 +357,11 @@ class MemorizeDatabase extends Dexie {
     // v15: registro de exclusões, para a sincronização não ressuscitar itens apagados
     this.version(15).stores({
       deletions: 'key, deletedAt'
+    });
+
+    // v16: importações de texto que podem ser retomadas
+    this.version(16).stores({
+      importJobs: 'id, textId, createdAt'
     });
 
     for (const name of SYNCED_TABLES) {

@@ -30,18 +30,11 @@ export async function extractTextFromPdf(file: File): Promise<string> {
   return pages.join('\n\n');
 }
 
-/**
- * Processa texto com IA:
- * - Segmenta em frases
- * - Traduz cada frase
- * - Identifica palavras-chave para highlight
- */
-export async function processTextWithAI(
+/** Divide o texto em frases e em blocos que cabem em uma chamada à IA. */
+export function planAIImport(
   originalText: string,
-  aiService: AIService,
-  providerType: 'gemini' | 'ollama' = 'gemini',
-  onProgress?: (current: number, total: number) => void
-): Promise<{ title: string; translatedText: string; lines: ReadingLine[] }> {
+  providerType: 'gemini' | 'ollama' = 'gemini'
+): { chunks: string[][]; translations?: [string, string][] } {
   const { isBilingual, englishLines, translationMap } = extractBilingualMap(originalText);
   const linesOfText: string[] = [];
   
@@ -69,28 +62,23 @@ export async function processTextWithAI(
     });
   }
 
-  if (linesOfText.length === 0) {
-    return { title: 'Texto sem título', translatedText: '', lines: [] };
-  }
-
   // Tell Ollama to process smaller chunks (8 lines) to avoid context/output token limits.
   // Gemini receives larger chunks (30 lines).
   const chunkSize = providerType === 'ollama' ? 8 : 30;
-  const chunks: string[] = [];
+  const chunks: string[][] = [];
   for (let i = 0; i < linesOfText.length; i += chunkSize) {
-    chunks.push(linesOfText.slice(i, i + chunkSize).join('\n'));
+    chunks.push(linesOfText.slice(i, i + chunkSize));
   }
+  return { chunks, translations: isBilingual ? [...translationMap] : undefined };
+}
 
-  let finalTitle = 'Texto sem título';
-  const allLines: ReadingLine[] = [];
-
-  for (let idx = 0; idx < chunks.length; idx++) {
-    const chunkText = chunks[idx];
-    if (onProgress) {
-      onProgress(idx + 1, chunks.length);
-    }
-
-    const promptText = `
+/** Segmenta, traduz e destaca palavras-chave de um bloco com a IA. */
+export async function processChunkWithAI(
+  chunk: string[],
+  aiService: AIService,
+  translations?: [string, string][]
+): Promise<{ title: string; lines: ReadingLine[] }> {
+  const promptText = `
 Você é um especialista em ensino de idiomas. Receba o bloco de texto fornecido.
 
 Seu objetivo é analisar o texto, segmentá-lo em frases e retornar a estrutura JSON contendo:
@@ -157,63 +145,49 @@ Saída JSON esperada:
 
 ---
 TEXTO DO BLOCO A SER PROCESSADO:
-${chunkText}
+${chunk.join('\n')}
 `;
 
-    const textResponse = await aiService.generateContent({
-      messages: [{ role: 'user', content: promptText }],
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: 'OBJECT',
-        properties: {
-          title: { type: 'STRING', description: 'Título curto e descritivo do texto' },
-          lines: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                original: { type: 'STRING', description: 'A frase no idioma original de estudo (ex: em inglês, sem tradução).' },
-                translated: { type: 'STRING', description: 'A tradução da frase original para português do Brasil.' },
-                highlights: {
-                  type: 'ARRAY',
-                  items: { type: 'STRING' },
-                  description: '2-4 palavras-chave do original (no idioma original)',
-                },
+  const textResponse = await aiService.generateContent({
+    messages: [{ role: 'user', content: promptText }],
+    responseMimeType: 'application/json',
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        title: { type: 'STRING', description: 'Título curto e descritivo do texto' },
+        lines: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              original: { type: 'STRING', description: 'A frase no idioma original de estudo (ex: em inglês, sem tradução).' },
+              translated: { type: 'STRING', description: 'A tradução da frase original para português do Brasil.' },
+              highlights: {
+                type: 'ARRAY',
+                items: { type: 'STRING' },
+                description: '2-4 palavras-chave do original (no idioma original)',
               },
-              required: ['original', 'translated', 'highlights'],
             },
+            required: ['original', 'translated', 'highlights'],
           },
         },
-        required: ['title', 'lines'],
-      }
-    });
-
-    const parsed = parseAIResponse(textResponse);
-    if (idx === 0) {
-      finalTitle = parsed.title;
+      },
+      required: ['title', 'lines'],
     }
-    allLines.push(...parsed.lines);
-  }
+  });
 
-  // If bilingual, override the translations with our exact pre-aligned ones
-  if (isBilingual) {
+  const { title, lines } = parseAIResponse(textResponse);
+
+  // Texto bilíngue: a tradução que já veio no texto vale mais que a da IA
+  if (translations) {
     const cleanKey = (str: string) => str.toLowerCase().replace(/[^a-z0-9\u00C0-\u00FF]/g, '');
-    const cleanMap = new Map<string, string>();
-    translationMap.forEach((val, key) => {
-      cleanMap.set(cleanKey(key), val);
-    });
-
-    allLines.forEach((line) => {
-      const k = cleanKey(line.original);
-      const matchedTranslation = cleanMap.get(k);
-      if (matchedTranslation) {
-        line.translated = matchedTranslation;
-      }
+    const known = new Map(translations.map(([original, translated]) => [cleanKey(original), translated]));
+    lines.forEach((line) => {
+      line.translated = known.get(cleanKey(line.original)) || line.translated;
     });
   }
 
-  const translatedText = allLines.map((l) => l.translated).join('\n');
-  return { title: finalTitle, translatedText, lines: allLines };
+  return { title, lines };
 }
 
 /**
@@ -403,63 +377,37 @@ export async function translateWithMyMemory(
   if (data.responseStatus !== 200) {
     throw new Error(data.responseDetails || 'Erro de resposta da API MyMemory');
   }
-  return data.responseData?.translatedText || '';
+  const translated: string = data.responseData?.translatedText || '';
+  // Cota diária esgotada: o aviso pode vir no lugar da tradução
+  if (translated.startsWith('MYMEMORY WARNING')) {
+    throw new Error('O limite diário da tradução gratuita (MyMemory) acabou. Tente de novo amanhã.');
+  }
+  return translated;
 }
 
-/**
- * Segmenta um texto original em sentenças (por regex de pontuação) e as traduz
- * usando a API pública gratuita do MyMemory sequencialmente.
- */
-export async function segmentAndTranslateWithFreeAPI(
-  originalText: string,
-  onProgress?: (current: number, total: number) => void
-): Promise<{ title: string; lines: ReadingLine[] }> {
-  // Extrai a primeira linha/sentença para fazer o título padrão
-  const linesOfText = originalText
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  
-  const firstLine = linesOfText[0] || 'Texto Sem Título';
-  const title = firstLine.length > 40 ? firstLine.substring(0, 40) + '...' : firstLine;
-
-  // Segmenta o texto original em frases por pontuação (. ! ?) seguida de espaço/nova linha
-  const rawSentences = originalText
+/** Divide o texto em frases por pontuação (. ! ?) seguida de espaço ou nova linha. */
+export function splitSentences(originalText: string): string[] {
+  return originalText
     .replace(/([.!?])\s+(?=[A-Z0-9\u00C0-\u00FF])/g, '$1|')
     .split('|')
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
+}
 
+/** A API gratuita recusa textos maiores que isto. */
+const MYMEMORY_MAX_CHARS = 500;
+
+/** Traduz frases com a API gratuita do MyMemory, uma por vez. */
+export async function translateSentences(sentences: string[]): Promise<ReadingLine[]> {
   const lines: ReadingLine[] = [];
-  const total = rawSentences.length;
-
-  for (let i = 0; i < total; i++) {
-    const sentence = rawSentences[i];
-    let translated = '';
-    
-    if (onProgress) {
-      onProgress(i + 1, total);
-    }
-
-    try {
-      translated = await translateWithMyMemory(sentence);
-      // Pausa pequena de 200ms para respeitar a API e evitar rate limits
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    } catch (e) {
-      console.error(`Falha ao traduzir a frase "${sentence}":`, e);
-      translated = ''; // salva em branco se falhar para não travar toda a importação
-    }
-
-    lines.push({
-      id: crypto.randomUUID(),
-      original: sentence,
-      translated,
-      highlights: [],
-      mastered: false,
-    });
+  for (const original of sentences) {
+    // Frase grande demais nunca será aceita: entra sem tradução em vez de travar a importação
+    const translated = original.length > MYMEMORY_MAX_CHARS ? '' : await translateWithMyMemory(original);
+    lines.push({ id: crypto.randomUUID(), original, translated, highlights: [], mastered: false });
+    // Pausa pequena para respeitar o limite de requisições da API
+    await new Promise((resolve) => setTimeout(resolve, 200));
   }
-
-  return { title, lines };
+  return lines;
 }
 
 /**
