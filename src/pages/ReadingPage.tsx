@@ -33,7 +33,8 @@ import {
   DialogDescription,
 } from '../components/ui/dialog';
 import { GeminiModelSelect } from '../components/GeminiModelSelect';
-import { extractTextFromPdf, processTextWithAI, segmentTextManually, segmentAndTranslateWithFreeAPI, translateWithMyMemory } from '../utils/readingProcessor';
+import { createImportJob, getRunningImportId, runImportInBackground } from '../utils/readingImport';
+import { extractTextFromPdf, segmentTextManually, translateWithMyMemory } from '../utils/readingProcessor';
 import { motion } from 'framer-motion';
 import { getWordLevenshteinDistance, diffWords, type DiffWord, getLevenshteinDistance, diffStrings, type DiffChar } from '../utils/srs';
 import { syncNoteCards } from '../utils/siblings';
@@ -143,7 +144,6 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     return key.trim() ? 'gemini' : 'mymemory';
   });
   const [appendBlockIsProcessing, setAppendBlockIsProcessing] = useState(false);
-  const [appendBlockProcessingStep, setAppendBlockProcessingStep] = useState('');
   const [appendBlockErrorMsg, setAppendBlockErrorMsg] = useState('');
   const [appendBlockPdfBlob, setAppendBlockPdfBlob] = useState<Blob | null>(null);
   const [appendBlockIsPdfLoading, setAppendBlockIsPdfLoading] = useState(false);
@@ -1363,37 +1363,27 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     setAppendBlockIsProcessing(true);
     
     try {
-      let newLines;
-      
-      if (appendBlockMode === 'gemini') {
-        const isAIConfigured = aiProvider === 'ollama' || !!geminiApiKey.trim();
-        if (!isAIConfigured) {
+      if (appendBlockMode !== 'manual') {
+        if (appendBlockMode === 'gemini' && aiProvider !== 'ollama' && !geminiApiKey.trim()) {
           throw new Error('Inteligência Artificial não configurada nas Configurações.');
         }
-        setAppendBlockProcessingStep('🤖 A Inteligência Artificial está segmentando e traduzindo o texto...');
-        const aiResult = await processTextWithAI(
-          appendBlockOriginalText, 
-          aiService, 
-          aiProvider,
-          (curr, tot) => {
-            setAppendBlockProcessingStep(`🤖 Processando bloco ${curr} de ${tot} com IA...`);
-          }
-        );
-        newLines = aiResult.lines;
-      } else if (appendBlockMode === 'mymemory') {
-        setAppendBlockProcessingStep('🌐 Traduzindo e segmentando gratuitamente...');
-        const freeResult = await segmentAndTranslateWithFreeAPI(
-          appendBlockOriginalText,
-          (curr, tot) => {
-            setAppendBlockProcessingStep(`🌐 Traduzindo frase ${curr} de ${tot} com MyMemory API...`);
-          }
-        );
-        newLines = freeResult.lines;
-      } else {
-        setAppendBlockProcessingStep('📝 Segmentando texto por linhas...');
-        newLines = segmentTextManually(appendBlockOriginalText, appendBlockTranslatedText);
+        if (getRunningImportId()) {
+          throw new Error('Já existe uma importação em andamento. Aguarde ela terminar.');
+        }
+        const jobId = await createImportJob({
+          textId: selectedText.id,
+          mode: appendBlockMode,
+          sourceText: appendBlockOriginalText,
+          provider: aiProvider,
+          pdfFile: appendBlockPdfBlob || undefined
+        });
+        void runImportInBackground(jobId, aiService);
+        closeAppendBlockModal();
+        toast.info('Importação iniciada. Você pode usar outras telas enquanto ela roda.');
+        return;
       }
-      
+
+      const newLines = segmentTextManually(appendBlockOriginalText, appendBlockTranslatedText);
       const updatedLines = [...selectedText.lines, ...newLines];
       const fullOriginal = updatedLines.map(s => s.original).join(' ');
       const fullTranslated = updatedLines.map(s => s.translated).join(' ');
@@ -1416,7 +1406,6 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
       setAppendBlockErrorMsg(err.message || 'Erro ao processar e anexar o texto.');
     } finally {
       setAppendBlockIsProcessing(false);
-      setAppendBlockProcessingStep('');
     }
   };
 
@@ -1427,7 +1416,6 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     setAppendBlockPdfBlob(null);
     setAppendBlockErrorMsg('');
     setAppendBlockIsProcessing(false);
-    setAppendBlockProcessingStep('');
   };
 
   // ── Edit line handlers ──────────────────────────────────────
@@ -3581,13 +3569,6 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
                 </div>
               )}
 
-              {/* Processing step */}
-              {appendBlockIsProcessing && appendBlockProcessingStep && (
-                <div className="bg-primary/10 border border-primary/20 text-primary text-xs font-bold p-3 rounded-xl flex items-center gap-2 animate-pulse">
-                  <Loader2 size={14} className="animate-spin" />
-                  {appendBlockProcessingStep}
-                </div>
-              )}
             </div>
 
             <DialogFooter className="flex justify-end gap-3 pt-4 border-t border-border/40 mt-4">

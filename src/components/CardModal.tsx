@@ -9,6 +9,9 @@ import { Textarea } from './ui/textarea';
 import { Volume2, Trash2, Mic, Sparkles, Loader2 } from 'lucide-react';
 import { getTagColors } from '../utils/tagColors';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { useAI } from '../services/ai/AIContext';
+import { suggestCard } from '../utils/cardAutofill';
+import { translateWithMyMemory } from '../utils/readingProcessor';
 import { classifyLocal } from '../utils/cefrClassifier';
 
 interface CardModalProps {
@@ -84,10 +87,17 @@ export const CardModal: React.FC<CardModalProps> = ({
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingIntervalRef = useRef<number | null>(null);
 
+  const { aiService, aiProvider, geminiApiKey } = useAI();
+  const hasAI = aiProvider === 'ollama' || !!geminiApiKey.trim();
+  const [isSuggesting, setIsSuggesting] = useState(false);
+  // Muda a cada abertura do modal: uma resposta atrasada não pode cair em outro card
+  const suggestionRef = useRef(0);
   const [isSaving, setIsSaving] = useState(false);
   const [isGeneratingTts, setIsGeneratingTts] = useState(false);
 
   useEffect(() => {
+    suggestionRef.current++;
+    setIsSuggesting(false);
     const loadNoteData = async () => {
       if (cardToEdit && isOpen) {
         const note = cardToEdit.noteId ? await db.notes.get(cardToEdit.noteId) : undefined;
@@ -431,6 +441,29 @@ export const CardModal: React.FC<CardModalProps> = ({
     }
   };
 
+  /** Preenche só os campos vazios, para não apagar o que o usuário já escreveu. */
+  const handleSuggest = async () => {
+    const front = fields[0].trim();
+    if (!front || isSuggesting) return;
+    const request = ++suggestionRef.current;
+    setIsSuggesting(true);
+    try {
+      const suggestion = hasAI
+        ? await suggestCard(front, aiService)
+        : { translation: await translateWithMyMemory(front), example: '', explanation: '' };
+      if (request !== suggestionRef.current) return;
+      setFields(prev => [prev[0], prev[1].trim() ? prev[1] : suggestion.translation, prev[2]]);
+      setContext(prev => (prev.trim() ? prev : suggestion.example));
+      setExplanation(prev => (prev.trim() ? prev : suggestion.explanation));
+      if (!hasAI) toast.info('Só a tradução foi preenchida. Configure a IA nas Configurações para ter exemplo e dica.');
+    } catch (err) {
+      if (request !== suggestionRef.current) return;
+      toast.error(err instanceof Error ? err.message : 'Não foi possível preencher o cartão.');
+    } finally {
+      if (request === suggestionRef.current) setIsSuggesting(false);
+    }
+  };
+
   // Frente e verso crescem com a frase; Enter continua salvando (Shift+Enter quebra a linha)
   const submitOnEnter = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -610,6 +643,21 @@ export const CardModal: React.FC<CardModalProps> = ({
               </div>
             )}
           </div>
+
+          {noteType !== 'cloze' && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleSuggest}
+              disabled={isSuggesting || isSaving || !fields[0].trim()}
+              title="Preenche os campos vazios. O que você já escreveu não muda."
+              className="self-start -mt-2 h-9 gap-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              {isSuggesting
+                ? <><Loader2 size={14} className="animate-spin" /> Preenchendo...</>
+                : <><Sparkles size={14} className="text-violet-500" /> {hasAI ? 'Preencher com IA' : 'Traduzir'}</>}
+            </Button>
+          )}
 
           {/* Campo 2: Verso / Extra Cloze */}
           <div className="flex flex-col gap-1.5">
@@ -946,7 +994,7 @@ export const CardModal: React.FC<CardModalProps> = ({
             <Button 
               type="submit" 
               className="rounded-xl px-6 font-bold shadow-md shadow-primary/20 transition-all duration-200 active:scale-95 flex-1 sm:flex-initial bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer disabled:opacity-50"
-              disabled={isSaving || !fields[0].trim() || (noteType !== 'cloze' && !fields[1].trim()) || isRecording || isListeningFront || isListeningBack || isListeningContext || isGeneratingTts}
+              disabled={isSaving || isSuggesting || !fields[0].trim() || (noteType !== 'cloze' && !fields[1].trim()) || isRecording || isListeningFront || isListeningBack || isListeningContext || isGeneratingTts}
             >
               {cardToEdit ? 'Salvar Alterações' : 'Criar Cartão'}
             </Button>

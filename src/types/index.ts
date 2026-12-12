@@ -289,6 +289,20 @@ export interface MediaInfo {
 }
 
 /** Registro de exclusão, para que a sincronização não ressuscite o item. */
+/** Importação de texto em andamento. Fica só neste aparelho. */
+export interface ReadingImportJob {
+  id: string;
+  textId: string;
+  textTitle: string;
+  mode: 'gemini' | 'mymemory';
+  chunks: string[][];                // Frases de cada bloco a processar
+  nextChunk: number;                 // Próximo bloco; os anteriores já estão no texto
+  addedLines: number;
+  translations?: [string, string][]; // Traduções que já vieram no texto bilíngue
+  error?: string;                    // Motivo da última pausa
+  createdAt: number;
+}
+
 export interface Deletion {
   key: string; // `${table}:${id}`
   deletedAt: number;

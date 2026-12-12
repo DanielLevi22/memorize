@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Flame, ArrowLeft } from 'lucide-react';
+import { Award, Flame, ArrowLeft, Undo2 } from 'lucide-react';
 import { Button } from './ui/button';
 
 interface CongratsScreenProps {
@@ -8,6 +8,8 @@ interface CongratsScreenProps {
   onBackToDashboard: () => void;
   dailyGoal: number;
   studiedTodayCount: number;
+  /** Ausente quando não há resposta para desfazer. */
+  onUndoLast?: () => void;
 }
 
 export const CongratsScreen: React.FC<CongratsScreenProps> = ({
@@ -16,6 +18,7 @@ export const CongratsScreen: React.FC<CongratsScreenProps> = ({
   onBackToDashboard,
   dailyGoal,
   studiedTodayCount,
+  onUndoLast,
 }) => {
   return (
     <div className="flex flex-col items-center justify-center text-center flex-1 gap-6 py-10 px-5 max-w-sm mx-auto animate-in fade-in zoom-in-95 duration-300">
@@ -89,6 +92,12 @@ export const CongratsScreen: React.FC<CongratsScreenProps> = ({
         <ArrowLeft size={15} />
         Voltar aos Decks
       </Button>
+      {onUndoLast && (
+        <Button variant="ghost" onClick={onUndoLast} className="w-full gap-2 text-muted-foreground cursor-pointer -mt-3">
+          <Undo2 size={15} />
+          Desfazer última resposta
+        </Button>
+      )}
     </div>
   );
 };
