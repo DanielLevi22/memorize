@@ -90,3 +90,36 @@ export async function openReading(page: Page, reading: object = emptyReading) {
   await page.reload();
   await goTo(page, 'Leitura');
 }
+
+/** Cria uma playlist com uma faixa já com letra e abre o estúdio. */
+export async function openKaraoke(page: Page) {
+  await writeRow(page, 'playlists', { id: 'p', name: 'Minha Playlist', createdAt: 1, updatedAt: 1 });
+  await page.evaluate(() => new Promise<void>(resolve => {
+    // WAV mudo de 2 segundos
+    const rate = 8000;
+    const samples = rate * 2;
+    const view = new DataView(new ArrayBuffer(44 + samples));
+    const ascii = (at: number, text: string) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    ascii(0, 'RIFF'); view.setUint32(4, 36 + samples, true); ascii(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+    ascii(36, 'data'); view.setUint32(40, samples, true);
+    for (let i = 0; i < samples; i++) view.setUint8(44 + i, 128);
+    const open = indexedDB.open('MemorizeDatabase');
+    open.onsuccess = () => {
+      const tx = open.result.transaction('audioTracks', 'readwrite');
+      tx.objectStore('audioTracks').put({
+        id: 'a', playlistId: 'p', title: 'Faixa de Teste', audioFile: new Blob([view], { type: 'audio/wav' }), createdAt: 1, updatedAt: 1,
+        transcriptionLines: [
+          { id: '1', text: 'She climbed the mountain.', translation: 'Ela escalou a montanha.', startTime: 0, endTime: 0.6 },
+          { id: '2', text: 'It was cold outside.', translation: 'Estava frio lá fora.', startTime: 1, endTime: 1.6 }
+        ]
+      });
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+    };
+  }));
+  await page.reload();
+  await goTo(page, 'Karaokê');
+  await page.getByText('Faixa de Teste').first().click();
+  await expect(page.getByText('It was cold outside.').first()).toBeVisible();
+}

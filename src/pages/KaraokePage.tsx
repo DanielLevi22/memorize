@@ -1,11 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Play, Headphones, Mic, Sparkles, ChevronRight, 
-  ArrowLeft, Languages, Volume2, Repeat, FileText, 
-  CheckCircle2, Music, Settings2, Download, Upload, RefreshCw,
-  Maximize2, Minimize2, Trash2, Plus, HelpCircle, Save, Ear
-} from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '../components/ui/dialog';
+import { Sparkles, ArrowLeft, Languages, Music, Settings2, Save } from 'lucide-react';
 import { db } from '../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Playlist, AudioTrack, TranscriptionLine, ReadingCollection, WordTiming } from '../types';
@@ -17,7 +11,6 @@ import { ShadowingDialog } from '../components/ShadowingDialog';
 import { playSegment } from '../utils/shadowing';
 import { findMissedWords, pronunciationSimilarity } from '../utils/phoneticScoring';
 import { markSpeakingPractice } from '../utils/todayPlan';
-import { SaveErrorsButton } from '../components/SaveErrorsButton';
 import { computeWordHighlights } from '../utils/karaokeHighlight';
 import { separateVocalsCloud } from '../utils/vocalSeparationCloud';
 import { decodeAudioFile, adjustTimestampsSafeguard, bufferToMono16kWav, resampleToMono16k } from '../utils/audioChunker';
@@ -26,11 +19,30 @@ import { useAI } from '../services/ai/AIContext';
 import { searchLyrics, parseLrcToLines, parsePlainLyricsToLines, formatLrc, type LyricsSearchResult } from '../utils/lyricsProvider';
 import { cleanString } from '../utils/textClean';
 import {
-  AUDIO_LANGUAGES, LOCAL_WHISPER_MODELS, normalizeWhisperModel, requestGeminiTranscription,
+  normalizeWhisperModel, requestGeminiTranscription,
   requestOpenaiWhisperTranscription, requestGroqWhisperTranscription, requestAiTranslationOnly,
   alignAndCorrectLines, requestAiOriginalAlignmentAndTranslation, type TranscriptionControl
 } from '../utils/transcription';
 import { LYRICS_SOURCE_TABS, type LyricsSourceTab, type FeedbackBalloon } from '../components/karaoke/types';
+import { AudioTranscriptionSource } from '../components/karaoke/AudioTranscriptionSource';
+import { DeleteLyricsDialog } from '../components/karaoke/DeleteLyricsDialog';
+import { KaraokeDashboard } from '../components/karaoke/KaraokeDashboard';
+import { KaraokePlayerBar } from '../components/karaoke/KaraokePlayerBar';
+import { LyricsAdjustPanel } from '../components/karaoke/LyricsAdjustPanel';
+import { LyricsAdjustmentDialog } from '../components/karaoke/LyricsAdjustmentDialog';
+import { LyricsSearchDialog } from '../components/karaoke/LyricsSearchDialog';
+import { LyricsSyncPanel } from '../components/karaoke/LyricsSyncPanel';
+import { ManualLyricsSource } from '../components/karaoke/ManualLyricsSource';
+import { PlaybackOptions } from '../components/karaoke/PlaybackOptions';
+import { PracticeModeBar } from '../components/karaoke/PracticeModeBar';
+import { PronunciationPanel } from '../components/karaoke/PronunciationPanel';
+import { ReadingFolderDialog } from '../components/karaoke/ReadingFolderDialog';
+import { RestartSyncDialog } from '../components/karaoke/RestartSyncDialog';
+import { StudioActions } from '../components/karaoke/StudioActions';
+import { StudioTabs } from '../components/karaoke/StudioTabs';
+import { SyncInstructionsDialog } from '../components/karaoke/SyncInstructionsDialog';
+import { TranscriptionProgressDialog } from '../components/karaoke/TranscriptionProgressDialog';
+import { VinylPanel } from '../components/karaoke/VinylPanel';
 
 interface KaraokePageProps {
   initialTrackId: string | null;
@@ -2349,60 +2361,18 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
       <div className="flex-1 flex flex-col min-h-0 mt-4 relative z-10">
         {/* Sub-tabs switch between view and adjust, only if not actively syncing */}
         {transcriptionTab !== 'sync' && (
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 w-full relative z-20">
-            <div className="flex flex-wrap items-center gap-1.5 bg-muted/40 border border-border/30 rounded-xl p-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setTranscriptionTab('view')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                  transcriptionTab === 'view'
-                    ? 'bg-primary text-primary-foreground shadow-sm animate-fadeIn'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
-                }`}
-              >
-                <FileText size={12} />
-                <span>Letra Texto</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleLoadTextToTempLines();
-                  setTranscriptionTab('adjust');
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                  transcriptionTab === 'adjust'
-                    ? 'bg-primary text-primary-foreground shadow-sm animate-fadeIn'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
-                }`}
-              >
-                <Settings2 size={12} />
-                <span>Ajustar Frases (Tempos)</span>
-              </button>
-            </div>
-
-            {/* Toggle Visibilidade nas Leituras */}
-            <button
-              type="button"
-              onClick={handleToggleReadingVisibility}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer shadow-sm border ${
-                activeReadingText?.showInReadings
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-card border-border hover:text-foreground hover:bg-muted text-muted-foreground'
-              }`}
-            >
-              <span>📖 {activeReadingText?.showInReadings ? 'Visível nas Leituras' : 'Oculto nas Leituras'}</span>
-              {activeReadingText?.showInReadings && activeReadingText?.collectionId && (
-                <span className="text-[8px] opacity-75 font-semibold leading-none self-center normal-case">
-                  (na pasta)
-                </span>
-              )}
-            </button>
-          </div>
+          <StudioTabs
+            setTranscriptionTab={setTranscriptionTab}
+            transcriptionTab={transcriptionTab}
+            handleLoadTextToTempLines={handleLoadTextToTempLines}
+            handleToggleReadingVisibility={handleToggleReadingVisibility}
+            activeReadingText={activeReadingText}
+          />
         )}
 
         {transcriptionTab === 'view' ? (
-          <div className="flex-1 flex flex-col min-h-0 space-y-4 animate-fadeIn">
-            <div className="flex-1 flex flex-col min-h-0 relative">
+          <div className="flex-1 flex flex-col min-h-0 space-y-4 overflow-y-auto no-scrollbar animate-fadeIn">
+            <div className="flex-1 flex flex-col min-h-[160px] relative">
               <label className="text-xs font-bold text-muted-foreground/80 block mb-1.5 uppercase tracking-widest">
                 Letra Original (uma frase por linha)
               </label>
@@ -2438,58 +2408,12 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
 
               {/* Card: Sincronização Manual */}
               {lyricsSourceTab === 'manual' && (
-              <div className="bg-muted/30 border border-border/30 rounded-2xl p-4 flex flex-col justify-between space-y-3 animate-fadeIn">
-                <div className="space-y-1">
-                  <h4 className="text-[10px] font-black text-foreground uppercase tracking-widest flex items-center gap-1.5">
-                    <Settings2 size={11} className="text-primary" />
-                    Sincronização Manual & LRC
-                  </h4>
-                  <p className="text-[9px] text-muted-foreground leading-normal font-semibold">
-                    Alinhe os tempos da letra em tempo real enquanto ouve a música, ou faça a importação/exportação de arquivos LRC externos.
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <Button
-                    onClick={handleStartManualSync}
-                    className="w-full bg-primary hover:bg-primary/95 text-primary-foreground font-extrabold text-xs h-10 rounded-xl shadow-md shadow-primary/10 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
-                  >
-                    <Settings2 size={13} />
-                    Iniciar Sincronia Manual
-                  </Button>
-
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type="file"
-                        accept=".lrc"
-                        onChange={handleImportLRC}
-                        id="lrc-import-input"
-                        className="hidden"
-                      />
-                      <Button
-                        onClick={() => document.getElementById('lrc-import-input')?.click()}
-                        variant="outline"
-                        className="w-full border-border/60 hover:bg-muted text-foreground font-bold text-xs h-10 rounded-xl flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Upload size={13} />
-                        Importar LRC
-                      </Button>
-                    </div>
-
-                    {tempLines.length > 0 && (
-                      <Button
-                        onClick={handleExportLRC}
-                        variant="outline"
-                        className="flex-1 border-border/60 hover:bg-muted text-foreground font-bold text-xs h-10 rounded-xl flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Download size={13} />
-                        Exportar LRC
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <ManualLyricsSource
+                handleStartManualSync={handleStartManualSync}
+                handleImportLRC={handleImportLRC}
+                tempLines={tempLines}
+                handleExportLRC={handleExportLRC}
+              />
               )}
 
               {/* Card: Buscar letra já sincronizada (caminho preferencial) */}
@@ -2516,149 +2440,22 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
 
               {/* Card: Transcrição por IA */}
               {lyricsSourceTab === 'transcrever' && (
-              <div className="bg-muted/30 border border-border/30 rounded-2xl p-4 flex flex-col justify-between space-y-3 animate-fadeIn">
-                <div className="space-y-1">
-                  <h4 className="text-[10px] font-black text-foreground uppercase tracking-widest flex items-center gap-1.5">
-                    <Sparkles size={11} className="text-primary animate-pulse" />
-                    Transcrição com Inteligência Artificial
-                  </h4>
-                  <p className="text-[9px] text-muted-foreground leading-normal font-semibold">
-                    Segmenta e transcreve a letra no idioma original automaticamente, traduzindo as frases para português.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5 w-full">
-                  <label className="text-[8px] font-black text-muted-foreground uppercase tracking-wider block">
-                    Motor de Transcrição
-                  </label>
-                  <select
-                    value={transcriptionProvider}
-                    onChange={(e) => setTranscriptionProvider(e.target.value as any)}
-                    disabled={isTranscribingAi}
-                    className="w-full bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer"
-                  >
-                    <option value="gemini">IA Gemini (API)</option>
-                    <option value="openai">OpenAI Whisper (API)</option>
-                    <option value="groq">Groq Whisper (API - Veloz)</option>
-                    <option value="local">Whisper Local (No Navegador - 100% Grátis)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5 w-full">
-                  <label className="text-[8px] font-black text-muted-foreground uppercase tracking-wider block">
-                    Idioma do Áudio
-                  </label>
-                  <select
-                    value={audioLanguage}
-                    onChange={(e) => setAudioLanguage(e.target.value)}
-                    disabled={isTranscribingAi}
-                    className="w-full bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer"
-                  >
-                    {AUDIO_LANGUAGES.map(lang => (
-                      <option key={lang.value} value={lang.value}>{lang.label}</option>
-                    ))}
-                  </select>
-                  <p className="text-[9px] text-muted-foreground leading-normal font-semibold mt-1">
-                    Idioma cantado na faixa. Fixar o idioma evita que a IA troque de idioma no meio da música. A tradução continua sendo para português.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5 w-full">
-                  <label className="flex items-start gap-2 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={useVocalStemForAsr}
-                      onChange={(e) => setUseVocalStemForAsr(e.target.checked)}
-                      disabled={isTranscribingAi}
-                      className="mt-0.5 accent-violet-600 cursor-pointer"
-                    />
-                    <span className="flex-1">
-                      <span className="text-[8px] font-black text-muted-foreground uppercase tracking-wider block group-hover:text-foreground transition-colors">
-                        Isolar vocal antes de transcrever
-                      </span>
-                      <span className="text-[9px] text-muted-foreground leading-normal font-semibold block mt-0.5">
-                        {activeTrack.vocalFile
-                          ? 'Esta faixa já tem o vocal isolado salvo — será usado automaticamente, sem espera.'
-                          : 'Melhora bastante o reconhecimento em música, mas usa a fila gratuita do Demucs e leva alguns minutos. O resultado fica salvo na faixa.'}
-                      </span>
-                    </span>
-                  </label>
-                </div>
-
-                <div className="space-y-1.5 w-full">
-                  <label className="text-[8px] font-black text-muted-foreground uppercase tracking-wider block">
-                    IA para Tradução & Alinhamento
-                  </label>
-                  <select
-                    value={aiProvider}
-                    onChange={(e) => setAiProvider(e.target.value as 'gemini' | 'ollama')}
-                    className="w-full bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer"
-                  >
-                    <option value="gemini">Gemini (Nuvem)</option>
-                    <option value="ollama">Ollama (Local / Auto)</option>
-                  </select>
-                </div>
-
-                {transcriptionProvider === 'local' && (
-                  <div className="space-y-1.5 w-full">
-                    <label className="text-[8px] font-black text-muted-foreground uppercase tracking-wider block">
-                      Tamanho do Modelo Whisper Local
-                    </label>
-                    <select
-                      value={localModelSize}
-                      onChange={(e) => setLocalModelSize(e.target.value)}
-                      disabled={isTranscribingAi}
-                      className="w-full bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer"
-                    >
-                      {LOCAL_WHISPER_MODELS.map(model => (
-                        <option key={model.value} value={model.value}>{model.label}</option>
-                      ))}
-                    </select>
-                    <p className="text-[9px] text-muted-foreground leading-normal font-semibold mt-1">
-                      Modelos maiores exigem mais processamento. O download inicial é feito apenas uma vez.
-                    </p>
-                  </div>
-                )}
-
-                {activeTrack.aiTranscriptionProgress ? (
-                  <div className="flex flex-col gap-2 w-full">
-                    <div className="text-[9px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-xl flex flex-col gap-0.5">
-                      <span>Progresso anterior encontrado:</span>
-                      <span className="font-extrabold">Trecho {activeTrack.aiTranscriptionProgress.lastProcessedChunkIndex} de {activeTrack.aiTranscriptionProgress.splitPoints.length + 1} processados.</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        onClick={() => handleStartAiTranscription()}
-                        disabled={isTranscribingAi}
-                        className="flex-1 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-extrabold text-xs h-10 rounded-xl shadow-md shadow-violet-500/25 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-all active:scale-[0.98]"
-                      >
-                        <Play size={13} />
-                        Continuar
-                      </Button>
-                      <Button
-                        onClick={() => {
-                          setIsConfirmRestartModalOpen(true);
-                        }}
-                        disabled={isTranscribingAi}
-                        variant="outline"
-                        className="border-border/60 hover:bg-muted text-foreground font-extrabold text-xs h-10 px-3 rounded-xl flex items-center justify-center cursor-pointer disabled:opacity-50 transition-all active:scale-[0.98]"
-                        title="Recomeçar do zero"
-                      >
-                        <RefreshCw size={13} />
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <Button
-                    onClick={() => handleStartAiTranscription()}
-                    disabled={isTranscribingAi}
-                    className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-extrabold text-xs h-10 rounded-xl shadow-md shadow-violet-500/25 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-all active:scale-[0.98]"
-                  >
-                    <Sparkles size={13} />
-                    Auto-Transcrever e Traduzir
-                  </Button>
-                )}
-              </div>
+              <AudioTranscriptionSource
+                transcriptionProvider={transcriptionProvider}
+                setTranscriptionProvider={setTranscriptionProvider}
+                isTranscribingAi={isTranscribingAi}
+                audioLanguage={audioLanguage}
+                setAudioLanguage={setAudioLanguage}
+                useVocalStemForAsr={useVocalStemForAsr}
+                setUseVocalStemForAsr={setUseVocalStemForAsr}
+                activeTrack={activeTrack}
+                aiProvider={aiProvider}
+                setAiProvider={setAiProvider}
+                localModelSize={localModelSize}
+                setLocalModelSize={setLocalModelSize}
+                handleStartAiTranscription={handleStartAiTranscription}
+                setIsConfirmRestartModalOpen={setIsConfirmRestartModalOpen}
+              />
               )}
             </div>
 
@@ -2709,284 +2506,29 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
           </div>
         ) : transcriptionTab === 'adjust' ? (
           /* Aba de Ajuste Manual de Tempos e Frases */
-          <div className="flex-1 flex flex-col min-h-0 space-y-4 animate-fadeIn">
-            <div className="flex-1 overflow-y-auto no-scrollbar pr-1 border border-border/40 rounded-2xl bg-muted/10 p-4 space-y-3 min-h-[300px]">
-              <div className="flex items-center justify-between pb-2 border-b border-border/20">
-                <h4 className="text-[10px] font-black text-foreground uppercase tracking-widest flex items-center gap-1.5">
-                  Ajuste Fino de Tempos e Frases
-                </h4>
-                <Button
-                  onClick={insertLineAtStart}
-                  variant="outline"
-                  size="sm"
-                  className="h-8 border-border/60 hover:bg-muted text-foreground font-bold text-[10px] rounded-lg flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus size={12} />
-                  Inserir no Início
-                </Button>
-              </div>
-
-              {tempLines.length === 0 ? (
-                <div className="flex flex-col items-center justify-center text-center py-12 px-4 space-y-3.5 border-2 border-dashed border-border/40 rounded-xl bg-card/25 my-4">
-                  <div className="p-3 bg-muted/40 rounded-full text-muted-foreground/60 border border-border/20 shadow-inner">
-                    <Plus size={24} />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-xs font-bold text-foreground">Sem frases configuradas</p>
-                    <p className="text-[10px] text-muted-foreground max-w-xs leading-normal">
-                      Insira frases individualmente com tempo abaixo, ou volte na aba <strong>Letra Texto</strong> para colar toda a letra de uma vez.
-                    </p>
-                  </div>
-                  <Button
-                    onClick={insertLineAtStart}
-                    size="sm"
-                    className="bg-primary hover:bg-primary/95 text-primary-foreground font-extrabold text-[10px] h-8 px-4 rounded-lg cursor-pointer flex items-center gap-1.5"
-                  >
-                    <Plus size={12} />
-                    Adicionar Primeira Frase
-                  </Button>
-                </div>
-              ) : (
-                <>
-                  {tempLines.map((line, idx) => (
-                    <div key={line.id || idx} className="bg-card/60 border border-border/40 rounded-xl p-3.5 space-y-3 relative hover:border-border/80 transition-all">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-[10px] font-black text-muted-foreground/60 bg-muted/50 w-6 h-6 rounded-full flex items-center justify-center shrink-0">
-                          #{idx + 1}
-                        </span>
-
-                        {/* Inputs */}
-                        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                          <div className="space-y-1">
-                            <span className="text-[9px] font-bold text-muted-foreground/60 uppercase tracking-wider block">Texto da Frase</span>
-                            <input
-                              type="text"
-                              value={line.text}
-                              onChange={(e) => updateLineText(idx, e.target.value)}
-                              className="w-full bg-muted/20 border border-border/30 rounded-lg px-2.5 py-1 text-xs font-semibold focus:border-primary focus:ring-1 focus:ring-primary/20 text-foreground"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <span className="text-[9px] font-bold text-muted-foreground/60 uppercase tracking-wider block">Tradução</span>
-                            <input
-                              type="text"
-                              value={line.translation || ''}
-                              onChange={(e) => updateLineTranslation(idx, e.target.value)}
-                              placeholder="Tradução da frase..."
-                              className="w-full bg-muted/20 border border-border/30 rounded-lg px-2.5 py-1 text-xs font-medium focus:border-primary focus:ring-1 focus:ring-primary/20 text-foreground"
-                            />
-                          </div>
-                        </div>
-
-                        {/* Direto Tempo Input */}
-                        <div className="w-20 space-y-1 shrink-0">
-                          <span className="text-[9px] font-bold text-muted-foreground/60 uppercase tracking-wider block">Tempo (s)</span>
-                          <input
-                            type="number"
-                            step="0.1"
-                            min="0"
-                            value={line.startTime}
-                            onChange={(e) => updateLineStartTimeDirectly(idx, e.target.value)}
-                            className="w-full bg-muted/20 border border-border/30 rounded-lg px-2.5 py-1 text-xs font-bold font-mono focus:border-primary focus:ring-1 focus:ring-primary/20 text-foreground text-center"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Ações da Linha */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-border/20">
-                        <div className="flex items-center gap-1.5">
-                          <Button
-                            onClick={() => handlePlayFromTime(line.startTime)}
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 text-primary hover:bg-primary/10 text-[9px] font-extrabold rounded-md flex items-center gap-1 px-2.5 shrink-0"
-                            title="Ouvir áudio a partir deste ponto"
-                          >
-                            <Play size={10} className="fill-current" />
-                            Ouvir Trecho
-                          </Button>
-
-                          {/* Ajustadores Rápidos */}
-                          <span className="text-[9px] font-bold text-muted-foreground/40 uppercase select-none px-1">Ajuste rápido:</span>
-                          <button
-                            type="button"
-                            onClick={() => adjustLineTime(idx, -0.5)}
-                            className="h-6 px-1.5 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground text-[9px] font-mono font-bold rounded border border-border/30 cursor-pointer animate-none"
-                            title="Voltar 0.5s"
-                          >
-                            -0.5s
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => adjustLineTime(idx, -0.1)}
-                            className="h-6 px-1.5 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground text-[9px] font-mono font-bold rounded border border-border/30 cursor-pointer animate-none"
-                            title="Voltar 0.1s"
-                          >
-                            -0.1s
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => adjustLineTime(idx, 0.1)}
-                            className="h-6 px-1.5 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground text-[9px] font-mono font-bold rounded border border-border/30 cursor-pointer animate-none"
-                            title="Avançar 0.1s"
-                          >
-                            +0.1s
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => adjustLineTime(idx, 0.5)}
-                            className="h-6 px-1.5 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground text-[9px] font-mono font-bold rounded border border-border/30 cursor-pointer animate-none"
-                            title="Avançar 0.5s"
-                          >
-                            +0.5s
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          <Button
-                            onClick={() => insertLineAfter(idx)}
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 text-[9px] font-bold rounded-md flex items-center gap-1 px-2"
-                            title="Inserir nova frase abaixo"
-                          >
-                            <Plus size={10} />
-                            Inserir
-                          </Button>
-                          <Button
-                            onClick={() => deleteLine(idx)}
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 text-rose-500 hover:bg-rose-500/10 text-[9px] font-bold rounded-md flex items-center gap-1 px-2"
-                            title="Excluir esta frase"
-                          >
-                            <Trash2 size={10} />
-                            Excluir
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="flex justify-center pt-2">
-                    <Button
-                      onClick={insertLineAtEnd}
-                      variant="outline"
-                      className="w-full max-w-xs border-dashed border-border/60 hover:bg-muted text-muted-foreground hover:text-foreground font-bold text-[10px] h-9 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Plus size={12} />
-                      Adicionar Nova Frase no Final
-                    </Button>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Salvar Botão no Ajuste */}
-            <div className="flex items-center justify-between gap-3 pt-3 border-t border-border/20 shrink-0">
-              <span className="text-[10px] text-muted-foreground font-bold leading-normal">
-                Dica: Ordene e ajuste os tempos de cada linha. Ao finalizar, salve as alterações.
-              </span>
-              <Button
-                onClick={() => handleSaveTranscription()}
-                disabled={tempLines.length === 0}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs h-11 rounded-xl shadow-lg flex items-center justify-center gap-1.5 cursor-pointer px-6"
-              >
-                <Save size={13} />
-                Salvar Sincronia e Frases
-              </Button>
-            </div>
-          </div>
+          <LyricsAdjustPanel
+            insertLineAtStart={insertLineAtStart}
+            tempLines={tempLines}
+            updateLineText={updateLineText}
+            updateLineTranslation={updateLineTranslation}
+            updateLineStartTimeDirectly={updateLineStartTimeDirectly}
+            handlePlayFromTime={handlePlayFromTime}
+            adjustLineTime={adjustLineTime}
+            insertLineAfter={insertLineAfter}
+            deleteLine={deleteLine}
+            insertLineAtEnd={insertLineAtEnd}
+            handleSaveTranscription={handleSaveTranscription}
+          />
         ) : (
           /* Aba de Sincronia Manual Ativa (sync) */
-          <div className="flex-1 flex flex-col min-h-0 space-y-4 animate-fadeIn">
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2 text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center justify-between shrink-0">
-              <span className="flex items-center gap-1.5">
-                <Settings2 size={11} /> Sincronia Manual Ativa
-              </span>
-              <span>
-                Atalhos: <kbd className="bg-card px-1 rounded border border-border/30 font-mono text-[9px]">ESPAÇO / ENTER</kbd> Carimbar • <kbd className="bg-card px-1 rounded border border-border/30 font-mono text-[9px]">BACKSPACE</kbd> Desfazer
-              </span>
-            </div>
-
-            {/* Lista de Letras para Carimbagem */}
-            <div className="flex-1 overflow-y-auto no-scrollbar pr-1 border border-border/40 rounded-2xl bg-muted/10 p-3 space-y-1.5 min-h-[180px]">
-              {tempLines.map((line, idx) => {
-                const isCurrent = syncingLineIdx === idx;
-                const isStamped = idx < syncingLineIdx;
-                
-                return (
-                  <div
-                    key={line.id || idx}
-                    className={`flex items-center justify-between p-2.5 rounded-xl border text-xs transition-all duration-200 ${
-                      isCurrent
-                        ? 'bg-primary/10 border-primary/40 text-foreground font-extrabold ring-1 ring-primary/20 scale-[1.01]'
-                        : isStamped
-                        ? 'bg-emerald-500/[0.03] border-emerald-500/15 text-muted-foreground/80 font-medium'
-                        : 'bg-transparent border-transparent text-muted-foreground/40'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 truncate">
-                      <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold ${
-                        isCurrent
-                          ? 'bg-primary text-primary-foreground'
-                          : isStamped
-                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-muted text-muted-foreground'
-                      }`}>
-                        {idx + 1}
-                      </span>
-                      <span className="truncate">{line.text}</span>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 font-mono text-[9px] font-black">
-                      {isStamped ? (
-                        <span className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded-md">
-                          {formatTime(line.startTime)}
-                        </span>
-                      ) : isCurrent ? (
-                        <span className="text-primary bg-primary/10 px-1.5 py-0.5 rounded-md animate-pulse">
-                          Aguardando
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground/30">
-                          --:--
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Painel de Controles Manuais */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0 pt-2 border-t border-border/20">
-              <Button
-                onClick={handleNextSyncStamp}
-                disabled={syncingLineIdx >= tempLines.length}
-                className="col-span-2 bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs h-11 rounded-xl shadow-lg shadow-primary/10 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
-              >
-                Carimbar Linha ({syncingLineIdx + 1}/{tempLines.length})
-              </Button>
-
-              <Button
-                onClick={undoLastStamp}
-                disabled={syncingLineIdx === 0}
-                variant="outline"
-                className="border-border/60 hover:bg-muted text-foreground font-bold text-xs h-11 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
-              >
-                Desfazer Marco
-              </Button>
-
-              <Button
-                onClick={() => handleSaveTranscription()}
-                disabled={syncingLineIdx === 0}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs h-11 rounded-xl shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
-              >
-                Salvar Sincronia
-              </Button>
-            </div>
-          </div>
+          <LyricsSyncPanel
+            tempLines={tempLines}
+            syncingLineIdx={syncingLineIdx}
+            formatTime={formatTime}
+            handleNextSyncStamp={handleNextSyncStamp}
+            undoLastStamp={undoLastStamp}
+            handleSaveTranscription={handleSaveTranscription}
+          />
         )}
       </div>
     );
@@ -2995,122 +2537,16 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
   // Rendering components
   const renderDashboard = () => {
     return (
-      <div className="space-y-6 w-full animate-fadeIn">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/40 shrink-0">
-          <div className="space-y-1">
-            <h2 className="text-2xl md:text-3xl font-black tracking-tight text-foreground flex items-center gap-2.5">
-              <div className="p-2 bg-primary/10 rounded-xl text-primary shadow-sm shadow-primary/5">
-                <Mic size={24} className="animate-pulse" />
-              </div> 
-              Estúdio de Karaokê e Cantar
-            </h2>
-            <p className="text-xs text-muted-foreground font-semibold leading-relaxed max-w-2xl">
-              Escolha uma música para cantar, praticar a escuta ou sincronizar suas letras em tempo real no estúdio de karaokê.
-            </p>
-          </div>
-
-          <Button
-            onClick={() => setActiveTab('playlist')}
-            className="bg-primary hover:bg-primary/95 text-primary-foreground font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 h-10 px-4 shadow-lg shadow-primary/10 cursor-pointer transition-all duration-200 active:scale-95 shrink-0"
-          >
-            Adicionar / Transcrever Música
-          </Button>
-        </div>
-
-        {allTracks.length === 0 ? (
-          <ShadcnCard className="bg-card/40 backdrop-blur-md border border-border/50 p-12 rounded-3xl flex flex-col items-center justify-center text-center space-y-4 shadow-xl">
-            <div className="p-4 bg-muted/40 rounded-full border border-border/30 shadow-inner">
-              <Headphones size={36} className="text-muted-foreground/60 animate-bounce" />
-            </div>
-            <div className="space-y-1">
-              <p className="text-sm font-extrabold text-foreground">Nenhuma música cadastrada</p>
-              <p className="text-xs text-muted-foreground max-w-sm leading-normal">
-                Faça upload de arquivos de áudio no gerenciador de playlists para começar a sincronizar as letras ou cantar.
-              </p>
-            </div>
-            <Button
-              onClick={() => setActiveTab('playlist')}
-              size="sm"
-              className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-9 px-4 rounded-xl cursor-pointer"
-            >
-              Ir para Playlists
-            </Button>
-          </ShadcnCard>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {playlists.map(playlist => {
-              const playlistTracks = allTracks.filter(t => t.playlistId === playlist.id);
-              if (playlistTracks.length === 0) return null;
-              const coverSrc = playlistCoverUrls[playlist.id];
-
-              return (
-                <ShadcnCard key={playlist.id} className="bg-card/40 backdrop-blur-md border border-border/50 p-4 rounded-2xl shadow-lg flex flex-col justify-between">
-                  <div className="flex items-center gap-3 pb-3 border-b border-border/30">
-                    {coverSrc ? (
-                      <div className="w-12 h-12 rounded-lg overflow-hidden border border-border/40 shrink-0 shadow-sm">
-                        <img src={coverSrc} alt={playlist.name} className="w-full h-full object-cover" />
-                      </div>
-                    ) : (
-                      <div className={`w-12 h-12 rounded-lg bg-gradient-to-br flex items-center justify-center text-[10px] text-zinc-50 font-black shrink-0 ${getGradientFromTitle(playlist.name)}`}>
-                        {playlist.name.substring(0, 2).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <h4 className="text-sm font-black text-foreground truncate">{playlist.name}</h4>
-                      <p className="text-[10px] text-muted-foreground font-bold truncate leading-relaxed">
-                        {playlistTracks.length} faixas disponíveis
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 space-y-1.5 flex-1 max-h-[190px] overflow-y-auto no-scrollbar pr-1">
-                    {playlistTracks.map(track => {
-                      const hasTranscription = !!track.textId || (!!track.transcriptionLines && track.transcriptionLines.length > 0);
-                      return (
-                        <div
-                          key={track.id}
-                          onClick={() => {
-                            if (!hasTranscription) {
-                              handleOpenTranscription(track);
-                            } else {
-                              setIsEditingLyrics(false);
-                              handlePlayTrack(track);
-                            }
-                          }}
-                          className="flex items-center justify-between p-2 rounded-xl hover:bg-muted/40 transition-colors cursor-pointer group"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 border border-primary/10 group-hover:bg-primary group-hover:text-primary-foreground transition-all">
-                              <Play size={12} className="fill-current ml-0.5" />
-                            </div>
-                            <span className="text-xs font-bold text-foreground group-hover:text-primary truncate transition-colors">
-                              {track.title}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0 pl-1">
-                            {!hasTranscription && (
-                              <span className="text-[8px] font-black text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/15" title="Sem letras prontas">
-                                Sem letra 📝
-                              </span>
-                            )}
-                            {track.instrumentalFile && (
-                              <span className="text-[8px] font-black text-violet-500 bg-violet-500/10 px-1 py-0.5 rounded border border-violet-500/15" title="Instrumental sem voz pronto">
-                                ✦ IA
-                              </span>
-                            )}
-                            <ChevronRight size={12} className="text-muted-foreground/30" />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </ShadcnCard>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <KaraokeDashboard
+        setActiveTab={setActiveTab}
+        allTracks={allTracks}
+        playlists={playlists}
+        playlistCoverUrls={playlistCoverUrls}
+        getGradientFromTitle={getGradientFromTitle}
+        handleOpenTranscription={handleOpenTranscription}
+        setIsEditingLyrics={setIsEditingLyrics}
+        handlePlayTrack={handlePlayTrack}
+      />
     );
   };
 
@@ -3124,94 +2560,15 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
         
         {/* COLUNA 1: Visualizador de Disco de Vinil (Esquerda) — Oculto em mobile ou Tela Cheia */}
         {!isFullscreenMode && (
-          <div className="hidden lg:flex lg:col-span-1 flex-col items-center justify-center relative">
-            <ShadcnCard className="bg-card/40 backdrop-blur-md border border-border/50 p-6 rounded-3xl shadow-xl flex flex-col items-center justify-between w-full h-full lg:h-[calc(100vh-180px)] lg:max-h-[calc(100vh-180px)] min-h-[400px] relative overflow-hidden">
-              <div className="absolute inset-0 bg-gradient-to-b from-primary/5 via-transparent to-transparent pointer-events-none" />
-
-              {/* Cabeçalho */}
-              <div className="flex items-center justify-between w-full border-b border-border/40 pb-2.5 z-10 shrink-0">
-                <h3 className="text-xs font-black text-muted-foreground uppercase tracking-widest">
-                  Karaokê Player
-                </h3>
-                {playCount > 1 && (
-                  <span className="text-[8px] font-bold uppercase tracking-wider text-amber-500 bg-amber-500/15 border border-amber-500/25 px-1.5 py-0.5 rounded-lg animate-pulse shrink-0">
-                    Repetindo {playCount}x
-                  </span>
-                )}
-              </div>
-
-              {/* Disco de vinil giratório com visualizador */}
-              <div className="flex items-center justify-center relative w-full h-56 my-3 shrink-0">
-                {/* Canvas para animação de frequências de áudio */}
-                <canvas
-                  ref={canvasRef}
-                  width="220"
-                  height="220"
-                  className="absolute inset-0 m-auto pointer-events-none z-10"
-                />
-
-                {/* Disco em si */}
-                <div className={`w-36 h-36 rounded-full bg-zinc-950 shadow-2xl flex items-center justify-center border-4 border-zinc-800 transition-all duration-300 select-none relative ${
-                  isPlaying ? 'animate-spin-slow shadow-primary/20 ring-4 ring-primary/5' : 'scale-95 border-zinc-900 shadow-none'
-                }`}>
-                  <div className="absolute inset-2 rounded-full border border-zinc-700/40 pointer-events-none" />
-                  <div className="absolute inset-4 rounded-full border border-zinc-700/30 pointer-events-none" />
-                  <div className="absolute inset-7 rounded-full border border-zinc-700/20 pointer-events-none" />
-                  
-                  {/* Imagem de Capa do Álbum no Centro */}
-                  {(() => {
-                    const coverSrc = playlistCoverUrls[activeTrack.playlistId];
-                    return coverSrc ? (
-                      <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-primary shadow-lg relative shrink-0">
-                        <img src={coverSrc} alt="capa" className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 m-auto w-2 h-2 rounded-full bg-zinc-950 border border-primary/45" />
-                      </div>
-                    ) : (
-                      <div className={`w-12 h-12 rounded-full border-2 border-primary bg-gradient-to-br flex items-center justify-center text-[7px] text-zinc-50 font-black relative shrink-0 ${getGradientFromTitle(activeTrack.title)}`}>
-                        {activeTrack.title.substring(0, 2).toUpperCase()}
-                        <div className="absolute inset-0 m-auto w-2.5 h-2.5 rounded-full bg-zinc-950 border border-primary/40" />
-                      </div>
-                    );
-                  })()}
-                </div>
-              </div>
-
-              {/* Nome da Faixa */}
-              <div className="space-y-1 w-full px-2 text-center shrink-0 z-10">
-                <h4 className="font-extrabold text-sm text-foreground truncate px-1" title={activeTrack.title}>
-                  {activeTrack.title}
-                </h4>
-                <p className="text-[9px] text-muted-foreground font-semibold truncate px-1 leading-normal">
-                  {activeTrack.description || 'Tocando no Estúdio'}
-                </p>
-              </div>
-
-              <div className="w-full h-px bg-border/40 my-1" />
-
-              {/* Quick Status de Pontuação */}
-              <div className="w-full text-left space-y-1.5 shrink-0 z-10 px-2 pb-1">
-                <span className="text-[9px] font-black text-muted-foreground/80 flex items-center gap-1.5 uppercase tracking-widest">
-                  <CheckCircle2 size={10} /> Desempenho
-                </span>
-                <div className="bg-muted/40 p-2.5 rounded-xl border border-border/30 text-center flex flex-col justify-center space-y-0.5">
-                  {Object.keys(lineScores).length > 0 ? (
-                    <>
-                      <span className="text-base font-black text-primary animate-fadeIn">
-                        {Math.round(Object.values(lineScores).reduce((a, b) => a + b, 0) / Object.keys(lineScores).length)}%
-                      </span>
-                      <span className="text-[8px] font-extrabold text-muted-foreground uppercase tracking-wider">
-                        Média do Desafio
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-[10px] font-bold text-muted-foreground/60 italic py-1 leading-normal">
-                      Nenhuma pontuação registrada.
-                    </span>
-                  )}
-                </div>
-              </div>
-            </ShadcnCard>
-          </div>
+          <VinylPanel
+            playCount={playCount}
+            canvasRef={canvasRef}
+            isPlaying={isPlaying}
+            playlistCoverUrls={playlistCoverUrls}
+            activeTrack={activeTrack}
+            getGradientFromTitle={getGradientFromTitle}
+            lineScores={lineScores}
+          />
         )}
 
         {/* COLUNA 2: Letras & Controles do Estúdio (Direita) */}
@@ -3242,259 +2599,58 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
                 </div>
 
                 {/* Toggles de Estudo no Topo */}
-                <div className="flex items-center gap-2">
-                  {/* Loop de Frase */}
-                  <button
-                    onClick={() => setIsLoopingLine(!isLoopingLine)}
-                    className={`p-1.5 rounded-xl border transition-colors cursor-pointer shadow-sm text-xs font-bold flex items-center gap-1.5 ${
-                      isLoopingLine
-                        ? 'bg-amber-500/15 border-amber-500/35 text-amber-600 dark:text-amber-400 shadow-sm shadow-amber-500/10'
-                        : 'border-border/50 bg-card text-muted-foreground hover:text-foreground hover:bg-muted'
-                    }`}
-                    title={isLoopingLine ? 'Desativar loop da frase atual' : 'Ativar loop da frase atual'}
-                  >
-                    <Repeat size={14} className={isLoopingLine ? 'animate-pulse' : ''} />
-                    <span className="hidden sm:inline text-[10px]">Loop Frase</span>
-                  </button>
-
-                  {/* Modo Ditado */}
-                  <button
-                    onClick={() => setIsDictationMode(!isDictationMode)}
-                    className={`p-1.5 rounded-xl border transition-colors cursor-pointer shadow-sm text-xs font-bold flex items-center gap-1.5 ${
-                      isDictationMode
-                        ? 'bg-sky-500/15 border-sky-500/35 text-sky-600 dark:text-sky-400 shadow-sm shadow-sky-500/10'
-                        : 'border-border/50 bg-card text-muted-foreground hover:text-foreground hover:bg-muted'
-                    }`}
-                    title={isDictationMode ? 'Desativar Modo Ditado (Auto-pause)' : 'Ativar Modo Ditado (Pausar áudio ao final de cada frase)'}
-                  >
-                    <Mic size={14} className={isDictationMode ? 'animate-pulse' : ''} />
-                    <span className="hidden sm:inline text-[10px]">Modo Ditado</span>
-                  </button>
-
-                  {/* Importar para Leituras */}
-                  <button
-                    type="button"
-                    onClick={handleToggleReadingVisibility}
-                    className={`p-1.5 rounded-xl border transition-colors cursor-pointer shadow-sm text-xs font-bold flex items-center gap-1.5 ${
-                      activeReadingText?.showInReadings
-                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-400 shadow-sm shadow-emerald-500/10'
-                        : 'border-border/50 bg-card text-muted-foreground hover:text-foreground hover:bg-muted'
-                    }`}
-                    title={activeReadingText?.showInReadings ? "Configurar Pasta de Importação" : "Importar música para o menu de Leitura"}
-                  >
-                    <span>📖</span>
-                    <span className="hidden sm:inline text-[10px]">
-                      {activeReadingText?.showInReadings ? 'Importado' : 'Importar'}
-                    </span>
-                  </button>
-
-                  {/* Alternar tradução */}
-                  <button
-                    onClick={() => setShowTranslation(!showTranslation)}
-                    className={`p-1.5 rounded-xl border transition-colors cursor-pointer shadow-sm ${
-                      showTranslation
-                        ? 'bg-primary/10 border-primary/20 text-primary hover:bg-primary/20'
-                        : 'border-border/50 bg-card text-muted-foreground hover:text-foreground hover:bg-muted'
-                    }`}
-                    title={showTranslation ? 'Ocultar traduções' : 'Mostrar traduções'}
-                  >
-                    <Languages size={14} />
-                  </button>
-
-                  {/* Editar Letras */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isEditingLyrics) {
-                        setIsEditingLyrics(false);
-                      } else {
-                        setTranscriptionText(displayedLines.map((l: any) => l.text).join('\n'));
-                        setTempLines(displayedLines);
-                        setSyncingLineIdx(0);
-                        setTranscriptionTab('view');
-                        setIsEditingLyrics(true);
-                      }
-                    }}
-                    className={`p-1.5 rounded-xl border transition-colors cursor-pointer shadow-sm text-xs font-bold flex items-center gap-1.5 ${
-                      isEditingLyrics
-                        ? 'bg-primary/15 border-primary/35 text-primary hover:bg-primary/20 shadow-sm shadow-primary/10'
-                        : 'border-border/50 bg-card text-muted-foreground hover:text-foreground hover:bg-muted'
-                    }`}
-                    title={isEditingLyrics ? "Sair da Edição" : "Editar Letras"}
-                  >
-                    <Settings2 size={14} />
-                    <span className="hidden sm:inline text-[10px]">Editar Letra</span>
-                  </button>
-
-                  {/* Excluir Transcrição — mantém a música, descarta letra/tradução/tempos */}
-                  {hasAnyTranscription && (
-                    <button
-                      type="button"
-                      onClick={() => setIsConfirmDeleteLyricsModalOpen(true)}
-                      className="p-1.5 rounded-xl border border-border/50 bg-card text-muted-foreground hover:text-destructive hover:bg-destructive/10 hover:border-destructive/35 transition-colors cursor-pointer shadow-sm text-xs font-bold flex items-center gap-1.5"
-                      title="Excluir a transcrição desta música (a faixa de áudio é mantida)"
-                    >
-                      <Trash2 size={14} />
-                      <span className="hidden sm:inline text-[10px]">Excluir Letra</span>
-                    </button>
-                  )}
-
-                  {/* Alternar Tela Cheia */}
-                  <button
-                    onClick={() => setIsFullscreenMode(!isFullscreenMode)}
-                    className={`p-1.5 rounded-xl border transition-colors cursor-pointer shadow-sm ${
-                      isFullscreenMode
-                        ? 'bg-primary/15 border-primary/35 text-primary hover:bg-primary/20 shadow-sm shadow-primary/10'
-                        : 'border-border/50 bg-card text-muted-foreground hover:text-foreground hover:bg-muted'
-                    }`}
-                    title={isFullscreenMode ? 'Sair da Tela Cheia' : 'Tela Cheia'}
-                  >
-                    {isFullscreenMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                  </button>
-                </div>
+                <StudioActions
+                  setIsLoopingLine={setIsLoopingLine}
+                  isLoopingLine={isLoopingLine}
+                  setIsDictationMode={setIsDictationMode}
+                  isDictationMode={isDictationMode}
+                  handleToggleReadingVisibility={handleToggleReadingVisibility}
+                  activeReadingText={activeReadingText}
+                  setShowTranslation={setShowTranslation}
+                  showTranslation={showTranslation}
+                  isEditingLyrics={isEditingLyrics}
+                  setIsEditingLyrics={setIsEditingLyrics}
+                  setTranscriptionText={setTranscriptionText}
+                  displayedLines={displayedLines}
+                  setTempLines={setTempLines}
+                  setSyncingLineIdx={setSyncingLineIdx}
+                  setTranscriptionTab={setTranscriptionTab}
+                  hasAnyTranscription={hasAnyTranscription}
+                  setIsConfirmDeleteLyricsModalOpen={setIsConfirmDeleteLyricsModalOpen}
+                  setIsFullscreenMode={setIsFullscreenMode}
+                  isFullscreenMode={isFullscreenMode}
+                />
               </div>
 
               {/* Barra de Seleção de Modos */}
               {!isEditingLyrics && (
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 pb-2 border-b border-border/20 shrink-0 relative z-10 animate-fadeIn">
-                  <div className="flex flex-wrap items-center gap-1.5 bg-muted/40 border border-border/30 rounded-xl p-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTranscriptionViewMode('normal');
-                        stopSpeechRecognition();
-                        setIsEditingLyrics(false);
-                      }}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                        transcriptionViewMode === 'normal' && !isEditingLyrics
-                          ? 'bg-primary text-primary-foreground shadow-sm'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
-                      }`}
-                    >
-                      <FileText size={12} />
-                      <span>Padrão</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTranscriptionViewMode('playback');
-                        stopSpeechRecognition();
-                        setIsEditingLyrics(false);
-                      }}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                        transcriptionViewMode === 'playback' && !isEditingLyrics
-                          ? 'bg-primary text-primary-foreground shadow-sm'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
-                      }`}
-                    >
-                      <Music size={12} />
-                      <span>Playback / Karaokê</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTranscriptionViewMode('pronunciation');
-                        setIsEditingLyrics(false);
-                      }}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                        transcriptionViewMode === 'pronunciation' && !isEditingLyrics
-                          ? 'bg-primary text-primary-foreground shadow-sm'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
-                      }`}
-                    >
-                      <Mic size={12} />
-                      <span>Desafio de Pronúncia</span>
-                    </button>
-
-                    {displayedLines.length > 0 && activeTrack && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTranscriptionViewMode('normal');
-                          stopSpeechRecognition();
-                          audioRef.current?.pause();
-                          setIsPlaying(false);
-                          setIsShadowingOpen(true);
-                        }}
-                        title="Ouvir cada frase e repetir, em sequência"
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted/40"
-                      >
-                        <Ear size={12} />
-                        <span>Shadowing</span>
-                      </button>
-                    )}
-                  </div>
+                  <PracticeModeBar
+                    setTranscriptionViewMode={setTranscriptionViewMode}
+                    stopSpeechRecognition={stopSpeechRecognition}
+                    setIsEditingLyrics={setIsEditingLyrics}
+                    transcriptionViewMode={transcriptionViewMode}
+                    isEditingLyrics={isEditingLyrics}
+                    displayedLines={displayedLines}
+                    activeTrack={activeTrack}
+                    audioRef={audioRef}
+                    setIsPlaying={setIsPlaying}
+                    setIsShadowingOpen={setIsShadowingOpen}
+                  />
 
                   {/* Dica de Modo & Vocal Controls */}
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    {transcriptionViewMode === 'pronunciation' ? (
-                      <div className="flex items-center gap-2 bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 px-3 py-1.5 rounded-xl text-[10px] font-black shadow-sm">
-                        <Headphones size={12} className="shrink-0 animate-bounce" />
-                        <span>Use fones — evite captar a caixa de som!</span>
-                      </div>
-                    ) : null}
-
-                    <div className="flex items-center gap-1.5 bg-muted/40 border border-border/30 rounded-xl p-1">
-                      <span className="text-[9px] font-black uppercase tracking-widest text-muted-foreground/50 px-1.5 select-none hidden sm:block">
-                        Voz
-                      </span>
-                      <div className="w-px h-4 bg-border/40 hidden sm:block" />
-
-                      <button
-                        type="button"
-                        onClick={() => toggleVocalReduction(!isVocalReductionActive)}
-                        title="Atenuar voz com cancelamento de phase estéreo."
-                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                          isVocalReductionActive
-                            ? 'bg-rose-500/20 text-rose-500 dark:text-rose-400'
-                            : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                        }`}
-                      >
-                        <Volume2 size={11} className={isVocalReductionActive ? 'animate-pulse' : ''} />
-                        <span className="hidden sm:inline">Atenuar</span>
-                      </button>
-
-                      <div className="w-px h-4 bg-border/40" />
-
-                      {activeTrack.instrumentalFile ? (
-                        <button
-                          type="button"
-                          onClick={() => toggleIaInstrumental(!isIaInstrumentalActive)}
-                          title="Alterna para o instrumental sem voz por IA."
-                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                            isIaInstrumentalActive
-                              ? 'bg-violet-500/20 text-violet-500 dark:text-violet-400'
-                              : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                          }`}
-                        >
-                          <Sparkles size={11} className={isIaInstrumentalActive ? 'animate-pulse' : ''} />
-                          <span>{isIaInstrumentalActive ? 'Sem voz ✓' : 'Sem voz'}</span>
-                        </button>
-                      ) : isProcessingCloudSeparation ? (
-                        <div className="flex items-center gap-2 px-2.5 py-1.5 min-w-[160px]">
-                          <div className="w-2.5 h-2.5 border-2 border-sky-500 border-t-transparent rounded-full animate-spin shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-[9px] font-bold text-sky-500 truncate">{cloudSeparationMessage}</p>
-                            <div className="w-full bg-sky-500/20 rounded-full h-0.5 mt-0.5">
-                              <div className="bg-sky-500 h-0.5 rounded-full transition-all" style={{ width: `${cloudSeparationProgress}%` }} />
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleStartCloudVocalSeparation}
-                          title="Remover a voz usando IA na nuvem (Demucs)."
-                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-sky-500 dark:text-sky-400 hover:bg-sky-500/10 transition-all cursor-pointer"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
-                          <span>Remover voz</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <PlaybackOptions
+                    transcriptionViewMode={transcriptionViewMode}
+                    toggleVocalReduction={toggleVocalReduction}
+                    isVocalReductionActive={isVocalReductionActive}
+                    activeTrack={activeTrack}
+                    toggleIaInstrumental={toggleIaInstrumental}
+                    isIaInstrumentalActive={isIaInstrumentalActive}
+                    isProcessingCloudSeparation={isProcessingCloudSeparation}
+                    cloudSeparationMessage={cloudSeparationMessage}
+                    cloudSeparationProgress={cloudSeparationProgress}
+                    handleStartCloudVocalSeparation={handleStartCloudVocalSeparation}
+                  />
                 </div>
               )}
             </div>
@@ -3602,120 +2758,18 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
 
               {/* Pronunciation Feedback Panel */}
               {transcriptionViewMode === 'pronunciation' && (
-                <div className="mx-6 mb-3 p-4 bg-card border border-border/80 rounded-2xl shadow-xl space-y-3 animate-fadeIn relative overflow-hidden shrink-0 select-none">
-                  <div className="absolute inset-0 bg-primary/[0.02] pointer-events-none" />
-                  
-                  <div className="flex items-center justify-between gap-3 relative z-10 border-b border-border/30 pb-2">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-2.5 w-2.5 rounded-full bg-primary animate-ping" />
-                      <span className="text-[10px] font-black text-foreground uppercase tracking-widest">
-                        Reconhecimento de Voz
-                      </span>
-                    </div>
-
-                    <button
-                      onClick={startSpeechRecognition}
-                      className={`h-8 px-3.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-all active:scale-95 border ${
-                        isListeningSpeech
-                          ? 'bg-rose-500/10 border-rose-500/25 text-rose-500 hover:bg-rose-500/20 shadow-sm shadow-rose-500/5'
-                          : 'bg-primary text-primary-foreground shadow-primary/20 hover:bg-primary/90'
-                      }`}
-                      title={isListeningSpeech ? 'Desativar Microfone' : 'Ativar Microfone'}
-                    >
-                      <Mic size={12} className={isListeningSpeech ? 'animate-pulse' : ''} />
-                      <span>{isListeningSpeech ? 'Parar Microfone' : 'Ativar Microfone'}</span>
-                    </button>
-                  </div>
-
-                  {activeLineIdx >= 0 && displayedLines[activeLineIdx] ? (
-                    <div className="space-y-3 relative z-10">
-                      {/* Reactive Waveform Visualizer */}
-                      {isListeningSpeech && (
-                        <div className="relative w-full h-14 rounded-xl bg-muted/10 border border-border/25 overflow-hidden flex items-center justify-center animate-fadeIn shadow-inner">
-                          <div className="absolute inset-0 bg-gradient-to-r from-blue-500/5 via-violet-500/10 to-pink-500/5 blur-xl opacity-70 pointer-events-none" />
-                          <canvas ref={micCanvasRef} className="w-full h-full block relative z-10" />
-                        </div>
-                      )}
-
-                      {/* Word feedback list */}
-                      <div className="flex flex-wrap items-center justify-center gap-1.5 px-4 py-2 border border-border/30 rounded-xl bg-muted/20 min-h-[42px]">
-                        {speechWordDiffs.length > 0 ? (
-                          speechWordDiffs.map((word, wIdx) => {
-                            let colorClass = 'text-muted-foreground/60 border-transparent';
-                            let bgClass = 'bg-transparent';
-                            
-                            if (word.type === 'correct') {
-                              colorClass = 'text-emerald-500 dark:text-emerald-400 font-bold';
-                              bgClass = 'bg-emerald-500/15 border-emerald-500/30 dark:border-emerald-500/20 backdrop-blur-md shadow-[0_0_12px_rgba(16,185,129,0.12)]';
-                            } else if (word.type === 'incorrect') {
-                              colorClass = 'text-rose-500 dark:text-rose-400 font-bold';
-                              bgClass = 'bg-rose-500/15 border-rose-500/30 dark:border-rose-500/20 backdrop-blur-md shadow-[0_0_12px_rgba(244,63,94,0.12)]';
-                            } else if (word.type === 'missing') {
-                              colorClass = 'text-rose-500/70 dark:text-rose-400/70 font-semibold';
-                              bgClass = 'bg-rose-500/5 border-rose-500/10 backdrop-blur-sm';
-                            }
-                            
-                            return (
-                              <span
-                                key={wIdx}
-                                className={`px-2.5 py-1 rounded-lg border text-xs leading-none transition-all animate-badge-pop-in ${colorClass} ${bgClass}`}
-                              >
-                                {word.word}
-                              </span>
-                            );
-                          })
-                        ) : (
-                          <span className="text-[10px] font-extrabold text-muted-foreground/50 italic">
-                            {isListeningSpeech ? 'Cante ou fale a frase ativa agora...' : 'Microfone desativado.'}
-                          </span>
-                        )}
-                      </div>
-
-                      {speechTranscript && (
-                        <p className="text-[10px] font-semibold text-muted-foreground leading-normal text-center">
-                          Você falou: <span className="text-foreground font-extrabold">"{speechTranscript}"</span>
-                        </p>
-                      )}
-
-                      <div className="flex items-center justify-between gap-4 pt-1">
-                        <div className="flex items-center gap-1.5">
-                          {displayedSimilarity !== null && (
-                            <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-lg text-white shadow-md transition-all duration-300 ${
-                              displayedSimilarity >= 80
-                                ? 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-500/25 border border-emerald-500/20'
-                                : displayedSimilarity >= 50
-                                ? 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-500/25 border border-amber-500/20'
-                                : 'bg-gradient-to-r from-rose-500 to-pink-600 shadow-rose-500/25 border border-rose-500/20'
-                            }`}>
-                              Precisão: {displayedSimilarity}%
-                            </span>
-                          )}
-                        </div>
-
-                        {Object.keys(lineScores).length > 0 && (
-                          <span className="text-[9px] font-black uppercase text-primary bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-md">
-                            Média do Álbum: {Math.round(
-                              Object.values(lineScores).reduce((a, b) => a + b, 0) / Object.keys(lineScores).length
-                            )}%
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-[10px] font-bold text-muted-foreground/60 text-center py-2 italic leading-normal">
-                      Dê play na música para iniciar a verificação da pronúncia.
-                    </p>
-                  )}
-
-                  {missedWordItems.length > 0 && (
-                    <SaveErrorsButton
-                      source="karaoke"
-                      label={`Salvar ${missedWordItems.length} palavra(s) para revisar`}
-                      items={missedWordItems}
-                      className="relative z-10"
-                    />
-                  )}
-                </div>
+                <PronunciationPanel
+                  startSpeechRecognition={startSpeechRecognition}
+                  isListeningSpeech={isListeningSpeech}
+                  activeLineIdx={activeLineIdx}
+                  displayedLines={displayedLines}
+                  micCanvasRef={micCanvasRef}
+                  speechWordDiffs={speechWordDiffs}
+                  speechTranscript={speechTranscript}
+                  displayedSimilarity={displayedSimilarity}
+                  lineScores={lineScores}
+                  missedWordItems={missedWordItems}
+                />
               )}
 
             </div>
@@ -3841,590 +2895,99 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
 
       {/* Floating Bottom Fixed Player Bar */}
       {activeTrack && (
-        <div className="fixed bottom-0 left-0 right-0 z-50 pointer-events-none">
-          <div className="w-full pointer-events-auto bg-card/65 backdrop-blur-2xl border-t border-border/40 shadow-2xl shadow-black/30 overflow-hidden flex flex-col animate-fadeIn">
-            {/* Interactive Progress Bar */}
-            <div className="relative h-1 w-full bg-border/20 group/progress">
-              <div
-                className="absolute h-full bg-primary"
-                style={{ width: duration ? `${Math.min((progress / duration) * 100, 100)}%` : '0%' }}
-              />
-              <input
-                type="range"
-                min="0"
-                max={duration || 100}
-                value={progress}
-                step={0.1}
-                onChange={(e) => handleScrub(parseFloat(e.target.value))}
-                disabled={!activeTrack}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-8">
-              {/* Left Side: Track details */}
-              <div className="flex-1 min-w-0 flex items-center gap-3">
-                {(() => {
-                  const coverSrc = playlistCoverUrls[activeTrack.playlistId];
-                  return coverSrc ? (
-                    <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-border/40 shadow-sm hidden sm:block">
-                      <img src={coverSrc} alt={activeTrack.title} className="w-full h-full object-cover" />
-                    </div>
-                  ) : (
-                    <div className="w-10 h-10 rounded-lg shrink-0 bg-muted/60 border border-border/30 flex items-center justify-center text-muted-foreground hidden sm:flex">
-                      <Music size={16} />
-                    </div>
-                  );
-                })()}
-
-                <div className="flex-1 min-w-0">
-                  {activeLineIdx >= 0 && displayedLines[activeLineIdx] ? (
-                    <p className="text-xs sm:text-sm font-extrabold text-primary truncate animate-fadeIn">
-                      {displayedLines[activeLineIdx].text}
-                    </p>
-                  ) : (
-                    <p className="text-xs font-bold text-foreground truncate">
-                      {activeTrack.title}
-                    </p>
-                  )}
-                  {activeLineIdx >= 0 && displayedLines[activeLineIdx]?.translation && showTranslation && (
-                    <p className="text-[10px] text-muted-foreground truncate font-medium mt-0.5 animate-fadeIn">
-                      {displayedLines[activeLineIdx].translation}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Side: Player controls */}
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                <p className="text-[10px] text-muted-foreground font-mono tabular-nums hidden md:block">
-                  {formatTime(progress)} / {formatTime(duration)}
-                </p>
-
-                <div className="flex items-center bg-muted/40 border border-border/30 rounded-xl p-0.5 gap-0.5 hidden sm:flex">
-                  <button
-                    type="button"
-                    onClick={() => toggleVocalReduction(!isVocalReductionActive)}
-                    title="Atenuar voz (DSP)"
-                    className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                      isVocalReductionActive
-                        ? 'bg-rose-500/20 text-rose-500 dark:text-rose-400'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    DSP
-                  </button>
-
-                  <div className="w-px h-3 bg-border/40" />
-
-                  {activeTrack.instrumentalFile ? (
-                    <button
-                      type="button"
-                      onClick={() => toggleIaInstrumental(!isIaInstrumentalActive)}
-                      title="Alternar instrumental sem voz (IA)"
-                      className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                        isIaInstrumentalActive
-                          ? 'bg-violet-500/20 text-violet-500 dark:text-violet-400'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      IA
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      title="Instrumental IA indisivivel para esta faixa"
-                      className="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider text-muted-foreground/30 cursor-not-allowed"
-                    >
-                      IA
-                    </button>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsLooping(!isLooping)}
-                  className={`text-[9px] sm:text-[10px] font-black rounded-xl px-2.5 py-1.5 transition-all cursor-pointer shrink-0 flex items-center gap-1 ${
-                    isLooping 
-                      ? 'bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-400 font-bold' 
-                      : 'text-muted-foreground hover:text-foreground bg-muted hover:bg-muted/80'
-                  }`}
-                  title={isLooping ? 'Desativar repetição da faixa' : 'Repetir faixa continuamente'}
-                >
-                  <Repeat size={10} className={isLooping ? 'animate-spin-slow' : ''} />
-                  <span className="hidden xs:inline">Loop</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-                    const next = speeds[(speeds.indexOf(playbackSpeed) + 1) % speeds.length];
-                    handleSpeedChange(next);
-                  }}
-                  className="text-[9px] sm:text-[10px] font-black text-muted-foreground hover:text-foreground bg-muted hover:bg-muted/80 rounded-xl px-2.5 py-1.5 transition-all cursor-pointer tabular-nums shrink-0"
-                  title="Velocidade de reprodução"
-                >
-                  {playbackSpeed}×
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handlePrevTrack}
-                  className="w-8 h-8 rounded-full text-muted-foreground hover:text-foreground flex items-center justify-center transition-all cursor-pointer hover:bg-muted shrink-0"
-                  title="Faixa Anterior"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="19 20 9 12 19 4 19 20"/>
-                    <line x1="5" y1="19" x2="5" y2="5"/>
-                  </svg>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (audioRef.current) {
-                      if (isPlaying) {
-                        audioRef.current.pause();
-                        setIsPlaying(false);
-                      } else {
-                        audioRef.current.play().catch(e => console.warn(e));
-                        setIsPlaying(true);
-                      }
-                    }
-                  }}
-                  className="w-9 h-9 sm:w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:bg-primary/95 active:scale-95 transition-all cursor-pointer shadow-lg shadow-primary/25 shrink-0"
-                  title={isPlaying ? 'Pausar' : 'Reproduzir'}
-                >
-                  {isPlaying ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" className="sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="currentColor">
-                      <rect x="6" y="4" width="4" height="16" rx="1"/>
-                      <rect x="14" y="4" width="4" height="16" rx="1"/>
-                    </svg>
-                  ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" className="sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="currentColor">
-                      <polygon points="5,3 19,12 5,21"/>
-                    </svg>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleNextTrack}
-                  className="w-8 h-8 rounded-full text-muted-foreground hover:text-foreground flex items-center justify-center transition-all cursor-pointer hover:bg-muted shrink-0"
-                  title="Proxima Faixa"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="5 4 15 12 5 20 5 4"/>
-                    <line x1="19" y1="5" x2="19" y2="19"/>
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <KaraokePlayerBar
+          duration={duration}
+          progress={progress}
+          handleScrub={handleScrub}
+          activeTrack={activeTrack}
+          playlistCoverUrls={playlistCoverUrls}
+          activeLineIdx={activeLineIdx}
+          displayedLines={displayedLines}
+          showTranslation={showTranslation}
+          formatTime={formatTime}
+          toggleVocalReduction={toggleVocalReduction}
+          isVocalReductionActive={isVocalReductionActive}
+          toggleIaInstrumental={toggleIaInstrumental}
+          isIaInstrumentalActive={isIaInstrumentalActive}
+          setIsLooping={setIsLooping}
+          isLooping={isLooping}
+          playbackSpeed={playbackSpeed}
+          handleSpeedChange={handleSpeedChange}
+          handlePrevTrack={handlePrevTrack}
+          audioRef={audioRef}
+          isPlaying={isPlaying}
+          setIsPlaying={setIsPlaying}
+          handleNextTrack={handleNextTrack}
+        />
       )}
 
       {/* Modal: Instruções da Sincronização Manual */}
-      <Dialog open={isSyncInstructionsOpen} onOpenChange={setIsSyncInstructionsOpen}>
-        <DialogContent className="sm:max-w-[460px] bg-card border border-border text-foreground p-6 rounded-2xl shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-base font-black tracking-tight text-foreground flex items-center gap-2">
-              <div className="p-1.5 bg-primary/10 text-primary rounded-lg">
-                <HelpCircle size={16} />
-              </div>
-              Passo a Passo: Sincronização Manual
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground font-semibold">
-              Siga as instruções abaixo para sincronizar a letra com o áudio da música.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-3.5 pt-3 text-xs leading-relaxed font-medium text-muted-foreground">
-            <div className="flex gap-2.5">
-              <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-[10px] shrink-0">1</span>
-              <p>O áudio começará a tocar do início e a primeira frase ficará destacada em roxo/azul aguardando a sua marcação.</p>
-            </div>
-            <div className="flex gap-2.5">
-              <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-[10px] shrink-0">2</span>
-              <p>No momento exato em que a frase destacada for falada/cantada, pressione a tecla <kbd className="bg-muted px-1.5 py-0.5 rounded border border-border/45 font-mono text-[9px] text-foreground font-bold">ESPAÇO</kbd>, <kbd className="bg-muted px-1.5 py-0.5 rounded border border-border/45 font-mono text-[9px] text-foreground font-bold">ENTER</kbd> ou clique no botão <strong>Carimbar Linha</strong>.</p>
-            </div>
-            <div className="flex gap-2.5">
-              <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-[10px] shrink-0">3</span>
-              <p>A frase seguinte ficará destacada automaticamente. Repita o processo até carimbar todas as frases da música.</p>
-            </div>
-            <div className="flex gap-2.5">
-              <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-[10px] shrink-0">4</span>
-              <p>Se errar ou passar do ponto, pressione a tecla <kbd className="bg-muted px-1.5 py-0.5 rounded border border-border/45 font-mono text-[9px] text-foreground font-bold">BACKSPACE</kbd> ou clique em <strong>Desfazer Marco</strong> para retroceder e refazer a marcação da frase anterior.</p>
-            </div>
-          </div>
-
-          <DialogFooter className="pt-4">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setIsSyncInstructionsOpen(false)}
-              className="hover:bg-muted text-foreground font-bold rounded-xl text-xs h-10 cursor-pointer"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              onClick={startManualSyncAfterConfirm}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold rounded-xl text-xs h-10 px-5 cursor-pointer shadow-lg shadow-primary/15 flex items-center gap-1.5"
-            >
-              Começar Sincronia 🚀
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SyncInstructionsDialog
+        isSyncInstructionsOpen={isSyncInstructionsOpen}
+        setIsSyncInstructionsOpen={setIsSyncInstructionsOpen}
+        startManualSyncAfterConfirm={startManualSyncAfterConfirm}
+      />
 
       {/* Modal: Transcrição em Andamento */}
-      <Dialog open={isTranscribingAi} onOpenChange={() => {}}>
-        <DialogContent className="sm:max-w-[420px] bg-card border border-border text-foreground p-6 rounded-2xl shadow-2xl flex flex-col items-center justify-center text-center space-y-4">
-          <div className="relative w-16 h-16 flex items-center justify-center">
-            {/* Outer rotating gradient ring */}
-            <div className="absolute inset-0 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
-            {/* Inner glowing core */}
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shadow-lg shadow-primary/20">
-              <Sparkles size={20} className="animate-pulse" />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <h3 className="text-sm font-black tracking-tight text-foreground uppercase">
-              {getProviderModalDetails().title}
-            </h3>
-            <p className="text-[11px] text-muted-foreground leading-normal max-w-xs font-semibold">
-              {getProviderModalDetails().description}
-            </p>
-          </div>
-          <div className="w-full bg-muted/40 rounded-xl p-4 border border-border/30 space-y-3">
-            <div className="flex items-center justify-between text-[10px] font-black text-muted-foreground uppercase">
-              <span>Progresso</span>
-              <span className="text-primary">{transcribingPercent}%</span>
-            </div>
-            <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-              <div 
-                className="h-full bg-gradient-to-r from-violet-600 to-indigo-600 rounded-full transition-all duration-300"
-                style={{ width: `${transcribingPercent}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-center gap-2 text-xs font-black text-primary pt-1">
-              <RefreshCw size={12} className="animate-spin" />
-              <span>{transcribingProgress || "Iniciando processo..."}</span>
-            </div>
-          </div>
-          <Button
-            onClick={() => {
-              isTranscribeCancelledRef.current = true;
-            }}
-            variant="outline"
-            className="w-full border-border/60 hover:bg-muted text-foreground font-extrabold text-xs h-9 rounded-xl flex items-center justify-center cursor-pointer transition-all active:scale-[0.98]"
-          >
-            Cancelar Transcrição
-          </Button>
-        </DialogContent>
-      </Dialog>
+      <TranscriptionProgressDialog
+        isTranscribingAi={isTranscribingAi}
+        getProviderModalDetails={getProviderModalDetails}
+        transcribingPercent={transcribingPercent}
+        transcribingProgress={transcribingProgress}
+        isTranscribeCancelledRef={isTranscribeCancelledRef}
+      />
 
       {/* Modal: Confirmação de Reinício de Transcrição */}
-      <Dialog open={isConfirmRestartModalOpen} onOpenChange={setIsConfirmRestartModalOpen}>
-        <DialogContent className="sm:max-w-[420px] bg-card border border-border text-foreground p-6 rounded-2xl shadow-2xl flex flex-col justify-start text-left space-y-4 animate-fadeIn">
-          <DialogHeader className="space-y-2">
-            <DialogTitle className="text-base font-black tracking-tight text-foreground flex items-center gap-2">
-              <div className="p-1.5 bg-rose-500/10 text-rose-500 rounded-lg">
-                <RefreshCw size={16} />
-              </div>
-              <span>Recomeçar Transcrição?</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground leading-normal font-semibold text-left">
-              Atenção: Esta ação irá apagar permanentemente todos os trechos de áudio que já foram transcritos e salvos temporariamente para esta música. Você terá que reiniciar o processo do zero.
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter className="flex items-center gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsConfirmRestartModalOpen(false)}
-              className="flex-1 border-border/60 hover:bg-muted text-foreground font-extrabold text-xs h-10 rounded-xl cursor-pointer"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              onClick={async () => {
-                setIsConfirmRestartModalOpen(false);
-                await handleStartAiTranscription();
-              }}
-              className="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs h-10 rounded-xl shadow-lg shadow-rose-500/10 cursor-pointer"
-            >
-              Confirmar e Apagar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <RestartSyncDialog
+        isConfirmRestartModalOpen={isConfirmRestartModalOpen}
+        setIsConfirmRestartModalOpen={setIsConfirmRestartModalOpen}
+        handleStartAiTranscription={handleStartAiTranscription}
+      />
 
       {/* Modal: Busca de Letra Sincronizada (LRCLIB) */}
-      <Dialog open={isLyricsSearchOpen} onOpenChange={setIsLyricsSearchOpen}>
-        <DialogContent className="sm:max-w-[560px] bg-card border border-border text-foreground p-6 rounded-2xl shadow-2xl flex flex-col justify-start text-left space-y-4">
-          <DialogHeader className="space-y-2">
-            <DialogTitle className="text-base font-black tracking-tight text-foreground flex items-center gap-2">
-              <div className="p-1.5 bg-emerald-500/10 text-emerald-500 rounded-lg">
-                <Music size={16} />
-              </div>
-              <span>Buscar Letra Sincronizada</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground leading-normal font-semibold text-left">
-              Busque por nome da música e artista. Resultados marcados como sincronizados já vêm com as marcações de tempo prontas.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={lyricsQuery}
-              onChange={(e) => setLyricsQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleSearchLyrics();
-                }
-              }}
-              placeholder="Ex: Yellow Coldplay"
-              className="flex-1 bg-background border border-border text-foreground px-3 py-2 rounded-xl text-xs font-bold outline-none focus:border-emerald-500/50"
-            />
-            <Button
-              onClick={handleSearchLyrics}
-              disabled={isSearchingLyrics}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs h-9 px-4 rounded-xl cursor-pointer disabled:opacity-50"
-            >
-              {isSearchingLyrics ? 'Buscando...' : 'Buscar'}
-            </Button>
-          </div>
-
-          {lyricsSearchError && (
-            <p className="text-[10px] font-bold text-destructive bg-destructive/10 border border-destructive/20 px-3 py-2 rounded-xl">
-              {lyricsSearchError}
-            </p>
-          )}
-
-          <div className="max-h-[320px] overflow-y-auto space-y-2 -mx-1 px-1">
-            {lyricsResults.map(result => {
-              const isSynced = !!result.syncedLyrics;
-              return (
-                <button
-                  key={result.id}
-                  type="button"
-                  onClick={() => handleApplyLyricsResult(result)}
-                  disabled={!result.syncedLyrics && !result.plainLyrics}
-                  className="w-full text-left bg-muted/30 hover:bg-muted/60 border border-border/40 rounded-xl p-3 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-black text-foreground truncate">{result.trackName}</p>
-                      <p className="text-[10px] font-semibold text-muted-foreground truncate">
-                        {result.artistName}{result.albumName ? ` · ${result.albumName}` : ''}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 text-[8px] font-black uppercase tracking-wider px-2 py-1 rounded-lg ${
-                        isSynced
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                      }`}
-                    >
-                      {isSynced ? 'Sincronizada' : 'Sem tempo'}
-                    </span>
-                  </div>
-                  {result.duration !== undefined && (
-                    <p className="text-[9px] font-semibold text-muted-foreground mt-1">
-                      Duração catalogada: {formatTime(result.duration)}
-                      {duration > 0 && ` · desta faixa: ${formatTime(duration)}`}
-                    </p>
-                  )}
-                </button>
-              );
-            })}
-
-            {hasSearchedLyrics && !isSearchingLyrics && lyricsResults.length === 0 && !lyricsSearchError && (
-              <p className="text-[10px] font-semibold text-muted-foreground text-center py-6">
-                Nenhuma letra encontrada. Tente outra grafia, ou use a transcrição por IA.
-              </p>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <LyricsSearchDialog
+        isLyricsSearchOpen={isLyricsSearchOpen}
+        setIsLyricsSearchOpen={setIsLyricsSearchOpen}
+        lyricsQuery={lyricsQuery}
+        setLyricsQuery={setLyricsQuery}
+        handleSearchLyrics={handleSearchLyrics}
+        isSearchingLyrics={isSearchingLyrics}
+        lyricsSearchError={lyricsSearchError}
+        lyricsResults={lyricsResults}
+        handleApplyLyricsResult={handleApplyLyricsResult}
+        formatTime={formatTime}
+        duration={duration}
+        hasSearchedLyrics={hasSearchedLyrics}
+      />
 
       {/* Modal: Confirmação de Exclusão de Letra */}
-      <Dialog open={isConfirmDeleteLyricsModalOpen} onOpenChange={setIsConfirmDeleteLyricsModalOpen}>
-        <DialogContent className="sm:max-w-[420px] bg-card border border-border text-foreground p-6 rounded-2xl shadow-2xl flex flex-col justify-start text-left space-y-4">
-          <DialogHeader className="space-y-2">
-            <DialogTitle className="text-base font-black tracking-tight text-foreground flex items-center gap-2">
-              <div className="p-1.5 bg-rose-500/10 text-rose-500 rounded-lg">
-                <Trash2 size={16} />
-              </div>
-              <span>Excluir a transcrição desta música?</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground leading-normal font-semibold text-left">
-              Serão apagadas a letra original, a tradução e todas as marcações de tempo — inclusive o que ainda não foi salvo. <strong className="text-foreground">A faixa de áudio é mantida</strong>, e a música continua na playlist. Você poderá transcrever, digitar ou importar a letra de novo depois.
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter className="flex items-center gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsConfirmDeleteLyricsModalOpen(false)}
-              className="flex-1 border-border/60 hover:bg-muted text-foreground font-extrabold text-xs h-10 rounded-xl cursor-pointer"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              onClick={handleDeleteLyrics}
-              className="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs h-10 rounded-xl shadow-lg shadow-rose-500/10 cursor-pointer"
-            >
-              Confirmar e Excluir
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteLyricsDialog
+        isConfirmDeleteLyricsModalOpen={isConfirmDeleteLyricsModalOpen}
+        setIsConfirmDeleteLyricsModalOpen={setIsConfirmDeleteLyricsModalOpen}
+        handleDeleteLyrics={handleDeleteLyrics}
+      />
 
       {/* Modal: Ajuste Fino de Letra e Tradução */}
-      <Dialog open={isAdjustmentModalOpen} onOpenChange={setIsAdjustmentModalOpen}>
-        <DialogContent className="sm:max-w-[550px] bg-card border border-border text-foreground p-6 rounded-2xl shadow-2xl flex flex-col justify-start text-left space-y-4 animate-scaleUp">
-          <DialogHeader className="space-y-2">
-            <DialogTitle className="text-base font-black tracking-tight text-foreground flex items-center gap-2">
-              <div className="p-1.5 bg-primary/10 text-primary rounded-lg">
-                <Languages size={16} />
-              </div>
-              <span>Letra / Tradução - Ajuste Fino</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground leading-normal font-semibold text-left">
-              Cole a letra original oficial da música. O sistema sincronizará os versos com as marcações de tempo do Whisper e gerará a tradução em português correspondente automaticamente.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex-1 flex flex-col space-y-3">
-            <div className="flex-1 flex flex-col space-y-2">
-              <label className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">
-                Cole a Letra Original Oficial (linha por linha):
-              </label>
-              <textarea
-                value={pastedOriginalLyrics}
-                onChange={(e) => setPastedOriginalLyrics(e.target.value)}
-                placeholder="Exemplo:&#10;First original line&#10;Second original line"
-                className="flex-1 min-h-[220px] w-full bg-muted/20 border border-border/40 rounded-xl p-3 text-xs font-medium resize-none focus:outline-none focus:border-primary/50 text-foreground placeholder:text-muted-foreground/45 transition-all select-text"
-              />
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-3 pt-2 shrink-0">
-              <Button
-                onClick={handleAlignOriginalLyricsWithAi}
-                disabled={!pastedOriginalLyrics.trim()}
-                className="flex-1 bg-primary hover:bg-primary/95 text-primary-foreground font-extrabold text-xs h-11 rounded-xl shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-all"
-              >
-                Sincronizar com IA (Gemini)
-              </Button>
-              <Button
-                onClick={handleAlignOriginalLyricsOffline}
-                disabled={!pastedOriginalLyrics.trim()}
-                variant="outline"
-                className="flex-1 border-emerald-600/30 bg-emerald-600/5 hover:bg-emerald-600/10 text-emerald-600 dark:text-emerald-400 font-extrabold text-xs h-11 rounded-xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-all"
-              >
-                Alinhar Offline (Grátis)
-              </Button>
-            </div>
-            
-            <p className="text-[9px] text-muted-foreground text-center font-semibold pt-1">
-              Nota: A tradução em português será gerada e associada automaticamente após o alinhamento da letra.
-            </p>
-          </div>
-
-          <DialogFooter className="flex items-center gap-2 pt-2 border-t border-border/20 shrink-0">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsAdjustmentModalOpen(false)}
-              className="w-full border-border/60 hover:bg-muted text-foreground font-extrabold text-xs h-10 rounded-xl cursor-pointer"
-            >
-              Cancelar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <LyricsAdjustmentDialog
+        isAdjustmentModalOpen={isAdjustmentModalOpen}
+        setIsAdjustmentModalOpen={setIsAdjustmentModalOpen}
+        pastedOriginalLyrics={pastedOriginalLyrics}
+        setPastedOriginalLyrics={setPastedOriginalLyrics}
+        handleAlignOriginalLyricsWithAi={handleAlignOriginalLyricsWithAi}
+        handleAlignOriginalLyricsOffline={handleAlignOriginalLyricsOffline}
+      />
 
       {/* Modal: Seleção de Pasta para Visibilidade nas Leituras */}
-      <Dialog open={isFolderModalOpen} onOpenChange={setIsFolderModalOpen}>
-        <DialogContent className="sm:max-w-[440px] bg-card border border-border text-foreground p-6 rounded-2xl shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-base font-black tracking-tight text-foreground flex items-center gap-2">
-              <div className="p-1.5 bg-primary/10 text-primary rounded-lg">
-                <FileText size={16} />
-              </div>
-              Organizar em Pasta de Leitura
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground font-semibold">
-              Escolha uma pasta (coleção) existente para adicionar este texto ou crie uma nova.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 pt-3">
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                Selecionar Pasta
-              </label>
-              <select
-                value={selectedFolderId}
-                onChange={(e) => setSelectedFolderId(e.target.value)}
-                className="w-full bg-muted border border-border text-foreground px-3 py-2.5 rounded-xl text-xs outline-none focus:border-primary/50 font-semibold transition-colors"
-              >
-                <option value="loose">Texto Avulso (Sem pasta)</option>
-                <option value="new">+ Criar Nova Pasta...</option>
-                {availableFolders.map((folder) => (
-                  <option key={folder.id} value={folder.id}>
-                    📁 {folder.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {selectedFolderId === 'new' && (
-              <div className="space-y-1.5 animate-fadeIn">
-                <label className="text-[10px] font-bold text-primary uppercase tracking-wider">
-                  Nome da Nova Pasta
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ex: Músicas do Roxette..."
-                  value={newFolderName}
-                  onChange={(e) => setNewFolderName(e.target.value)}
-                  className="w-full bg-muted border border-border text-foreground px-4 py-2.5 rounded-xl text-xs outline-none focus:border-primary/50 font-semibold transition-colors"
-                />
-              </div>
-            )}
-          </div>
-
-          <DialogFooter className="pt-5 gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setIsFolderModalOpen(false)}
-              className="hover:bg-muted text-foreground font-bold rounded-xl text-xs h-10 cursor-pointer"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              onClick={handleConfirmFolderSelection}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold rounded-xl text-xs h-10 px-5 cursor-pointer shadow-lg shadow-primary/15"
-            >
-              Confirmar e Salvar 📖
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ReadingFolderDialog
+        isFolderModalOpen={isFolderModalOpen}
+        setIsFolderModalOpen={setIsFolderModalOpen}
+        selectedFolderId={selectedFolderId}
+        setSelectedFolderId={setSelectedFolderId}
+        availableFolders={availableFolders}
+        newFolderName={newFolderName}
+        setNewFolderName={setNewFolderName}
+        handleConfirmFolderSelection={handleConfirmFolderSelection}
+      />
 
       {isShadowingOpen && activeTrack && displayedLines.length > 0 && (
         <ShadowingDialog

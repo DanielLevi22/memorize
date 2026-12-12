@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { emptyReading, goTo, mockGemini, openApp, openDeckMenu, openReading, readTable, writeRow } from './helpers';
+import { emptyReading, goTo, mockGemini, openApp, openDeckMenu, openKaraoke, openReading, readTable } from './helpers';
 
 /** Troca microfone e voz do sistema por versões simuladas. `answers` são as falas, em ordem. */
 async function fakeSpeech(page: Page, answers: string[]) {
@@ -60,35 +60,7 @@ test('shadowing pausa quando ninguém fala', async ({ page }) => {
 test('karaokê: abre a faixa, mostra a letra e treina com shadowing', async ({ page }) => {
   await fakeSpeech(page, ['she climbed the mountain', 'it was cold outside']);
   await openApp(page);
-  await writeRow(page, 'playlists', { id: 'p', name: 'Minha Playlist', createdAt: 1, updatedAt: 1 });
-  await page.evaluate(() => new Promise<void>(resolve => {
-    // WAV mudo de 2 segundos
-    const rate = 8000;
-    const samples = rate * 2;
-    const view = new DataView(new ArrayBuffer(44 + samples));
-    const ascii = (at: number, text: string) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
-    ascii(0, 'RIFF'); view.setUint32(4, 36 + samples, true); ascii(8, 'WAVEfmt ');
-    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-    view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
-    ascii(36, 'data'); view.setUint32(40, samples, true);
-    for (let i = 0; i < samples; i++) view.setUint8(44 + i, 128);
-    const open = indexedDB.open('MemorizeDatabase');
-    open.onsuccess = () => {
-      const tx = open.result.transaction('audioTracks', 'readwrite');
-      tx.objectStore('audioTracks').put({
-        id: 'a', playlistId: 'p', title: 'Faixa de Teste', audioFile: new Blob([view], { type: 'audio/wav' }), createdAt: 1, updatedAt: 1,
-        transcriptionLines: [
-          { id: '1', text: 'She climbed the mountain.', translation: 'Ela escalou a montanha.', startTime: 0, endTime: 0.6 },
-          { id: '2', text: 'It was cold outside.', translation: 'Estava frio lá fora.', startTime: 1, endTime: 1.6 }
-        ]
-      });
-      tx.oncomplete = () => { open.result.close(); resolve(); };
-    };
-  }));
-  await page.reload();
-  await goTo(page, 'Karaokê');
-  await page.getByText('Faixa de Teste').first().click();
-  await expect(page.getByText('It was cold outside.').first()).toBeVisible();
+  await openKaraoke(page);
   await page.getByRole('button', { name: 'Shadowing' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Começar' }).click();
   await expect(page.getByRole('dialog')).toContainText('Treino concluído!', { timeout: 15_000 });
