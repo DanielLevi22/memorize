@@ -8,7 +8,7 @@ import { syncNoteCards } from './siblings';
 /** ID fixo: aparelhos diferentes alimentam o mesmo baralho ao sincronizar. */
 export const ERROR_DECK_ID = 'memorize-error-deck';
 
-export type ErrorSource = 'exame' | 'karaoke' | 'conversacao';
+export type ErrorSource = 'exame' | 'karaoke' | 'conversacao' | 'leitura';
 
 /** Um erro a virar card, em texto puro. Sem `back`, a tradução é buscada automaticamente. */
 export interface ErrorItem {
@@ -35,7 +35,7 @@ async function ensureErrorDeck() {
   await db.decks.add({
     id: ERROR_DECK_ID,
     name: '🎯 Meus Erros',
-    description: 'Criado a partir dos seus erros em exames, karaokê e conversação.',
+    description: 'Criado a partir dos seus erros em exames, leituras, karaokê e conversação.',
     presetId: 'default-study-preset',
     createdAt: now,
     updatedAt: now

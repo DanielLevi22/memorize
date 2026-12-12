@@ -3,7 +3,7 @@ import {
   Play, Headphones, Mic, Sparkles, ChevronRight, 
   ArrowLeft, Languages, Volume2, Repeat, FileText, 
   CheckCircle2, Music, Settings2, Download, Upload, RefreshCw,
-  Maximize2, Minimize2, Trash2, Plus, HelpCircle, Save
+  Maximize2, Minimize2, Trash2, Plus, HelpCircle, Save, Ear
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '../components/ui/dialog';
 import { db } from '../db/db';
@@ -13,6 +13,8 @@ import { Card as ShadcnCard } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import { diffWords, type DiffWord, getLevenshteinDistance } from '../utils/srs';
+import { ShadowingDialog } from '../components/ShadowingDialog';
+import { playSegment } from '../utils/shadowing';
 import { findMissedWords, pronunciationSimilarity } from '../utils/phoneticScoring';
 import { markSpeakingPractice } from '../utils/todayPlan';
 import { SaveErrorsButton } from '../components/SaveErrorsButton';
@@ -162,6 +164,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
   const [isLoopingLine, setIsLoopingLine] = useState(false);
   const [isDictationMode, setIsDictationMode] = useState(false);
   const [activeLineIdx, setActiveLineIdx] = useState(-1);
+  const [isShadowingOpen, setIsShadowingOpen] = useState(false);
   const [transcriptionViewMode, setTranscriptionViewMode] = useState<'normal' | 'playback' | 'pronunciation'>('normal');
 
   // Lyrics editor states
@@ -3886,6 +3889,24 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
                       <Mic size={12} />
                       <span>Desafio de Pronúncia</span>
                     </button>
+
+                    {displayedLines.length > 0 && activeTrack && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTranscriptionViewMode('normal');
+                          stopSpeechRecognition();
+                          audioRef.current?.pause();
+                          setIsPlaying(false);
+                          setIsShadowingOpen(true);
+                        }}
+                        title="Ouvir cada frase e repetir, em sequência"
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted/40"
+                      >
+                        <Ear size={12} />
+                        <span>Shadowing</span>
+                      </button>
+                    )}
                   </div>
 
                   {/* Dica de Modo & Vocal Controls */}
@@ -4886,6 +4907,21 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isShadowingOpen && activeTrack && displayedLines.length > 0 && (
+        <ShadowingDialog
+          lines={displayedLines}
+          startIndex={activeLineIdx}
+          playLine={(index, signal) => {
+            const { startTime, endTime } = displayedLines[index];
+            const next = displayedLines[index + 1]?.startTime;
+            const end = endTime && endTime > startTime ? endTime : next && next > startTime ? next : startTime + 6;
+            return playSegment(activeTrack.audioFile, startTime, end, playbackSpeed, signal);
+          }}
+          source="karaoke"
+          onClose={() => setIsShadowingOpen(false)}
+        />
+      )}
     </div>
   );
 };

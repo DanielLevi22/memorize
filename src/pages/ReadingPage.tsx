@@ -4,7 +4,7 @@ import {
   ArrowLeft, BookOpen, Plus, Trash2, Play, Pause, Square,
   Copy, Check, ChevronRight, FileText, Volume2, HelpCircle,
   Maximize2, Eye, EyeOff, Folder, FolderOpen, FolderPlus, Edit, Upload, Sparkles, Loader2, ExternalLink,
-  Mic, Keyboard, Pencil, Film, Tv
+  Mic, Keyboard, Pencil, Film, Tv, Ear
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
@@ -32,6 +32,8 @@ import {
   DialogFooter,
   DialogDescription,
 } from '../components/ui/dialog';
+import { ShadowingDialog } from '../components/ShadowingDialog';
+import { speakSentence } from '../utils/shadowing';
 import { GeminiModelSelect } from '../components/GeminiModelSelect';
 import { createImportJob, getRunningImportId, runImportInBackground } from '../utils/readingImport';
 import { extractTextFromPdf, segmentTextManually, translateWithMyMemory } from '../utils/readingProcessor';
@@ -143,6 +145,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     const key = localStorage.getItem('memorize_gemini_api_key') || '';
     return key.trim() ? 'gemini' : 'mymemory';
   });
+  const [isShadowingOpen, setIsShadowingOpen] = useState(false);
   const [appendBlockIsProcessing, setAppendBlockIsProcessing] = useState(false);
   const [appendBlockErrorMsg, setAppendBlockErrorMsg] = useState('');
   const [appendBlockPdfBlob, setAppendBlockPdfBlob] = useState<Blob | null>(null);
@@ -717,6 +720,16 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     } catch (e) {
       console.error("Web Audio API not supported or blocked:", e);
     }
+  };
+
+  const shadowingLines = React.useMemo(
+    () => (selectedText?.lines ?? []).map(l => ({ text: stripHtmlTags(l.original), translation: l.translated })),
+    [selectedText]
+  );
+
+  const openShadowing = () => {
+    stopPlayback();
+    setIsShadowingOpen(true);
   };
 
   const togglePronunciationMode = () => {
@@ -2395,6 +2408,15 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
                       Modo Fala
                     </button>
                     <button
+                      onClick={openShadowing}
+                      disabled={shadowingLines.length === 0}
+                      title="Ouvir cada frase e repetir, em sequência"
+                      className="text-[10px] font-black px-2.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 text-muted-foreground hover:text-foreground hover:bg-card/50 border border-transparent disabled:opacity-50"
+                    >
+                      <Ear size={11} />
+                      Shadowing
+                    </button>
+                    <button
                       onClick={() => {
                         stopPlayback();
                         setReadingPracticeMode('writing');
@@ -3332,6 +3354,17 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
             </div>
           </DialogContent>
         </Dialog>
+
+        {isShadowingOpen && shadowingLines.length > 0 && (
+          <ShadowingDialog
+            lines={shadowingLines}
+            startIndex={activeLineIdx}
+            playLine={(index, signal) =>
+              speakSentence(shadowingLines[index].text, { rate: playbackSpeed * ttsRate, voice: ttsVoice }, signal)}
+            source="leitura"
+            onClose={() => setIsShadowingOpen(false)}
+          />
+        )}
 
         {/* Append Block Dialog */}
         <Dialog open={isAppendBlockModalOpen} onOpenChange={(open) => !open && closeAppendBlockModal()}>

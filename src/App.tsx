@@ -41,6 +41,8 @@ import { exportDatabase, getTrackAudioSize, performMergeSync, replaceDatabase, t
 import { syncTrackMedia } from './utils/mediaSync';
 import { recordReview, type UndoReview } from './utils/review';
 import { ensurePersistentStorage } from './utils/persistentStorage';
+import { BulkCardsModal } from './components/BulkCardsModal';
+import { parseSharedText } from './utils/sharedText';
 import { ReadingImportStatus } from './components/ReadingImportStatus';
 
 // Componentes Shadcn UI
@@ -319,6 +321,28 @@ function MainApp() {
 
   useEffect(() => {
     ensurePersistentStorage().catch(err => console.warn('Armazenamento persistente indisponível:', err));
+  }, []);
+
+  // Texto compartilhado por outro app vai direto para a fila de mineração
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has('share_text') && !params.has('share_title') && !params.has('share_url')) return;
+    // Limpa o endereço antes de tudo: recarregar a página não pode salvar de novo
+    window.history.replaceState(null, '', window.location.pathname);
+    setActiveTab('mining');
+    const originalText = parseSharedText(params);
+    if (!originalText) {
+      toast.error('Nenhum texto foi compartilhado. Selecione a frase antes de compartilhar.');
+      return;
+    }
+    const now = Date.now();
+    miningDb.miningItems
+      .add({ id: crypto.randomUUID(), originalText, translation: '', explanation: '', source: 'text', status: 'pending', createdAt: now, updatedAt: now })
+      .then(() => toast.success('Texto compartilhado salvo na fila de mineração!'))
+      .catch(err => {
+        console.error('Erro ao salvar o texto compartilhado:', err);
+        toast.error('Não foi possível salvar o texto compartilhado.');
+      });
   }, []);
 
   // --- SUPORTE A PWA ---
@@ -833,6 +857,7 @@ function MainApp() {
     setActiveTab('reading');
   };
 
+  const [deckForBulkCards, setDeckForBulkCards] = useState<Deck | null>(null);
   const lastReviewRef = useRef<Promise<UndoReview> | null>(null);
 
   const handleGradeCard = async (card: Card, rating: number, duration?: number): Promise<UndoReview | void> => {
@@ -983,7 +1008,7 @@ function MainApp() {
     deckNameOrId: string,
     isNewDeck: boolean,
     newDeckDescription: string,
-    cardsList: Array<{ front: string; back: string; context: string }>
+    cardsList: Array<{ front: string; back: string; context: string; explanation?: string }>
   ) => {
     let deckId = deckNameOrId;
 
@@ -1035,6 +1060,7 @@ function MainApp() {
       front: c.front.trim(),
       back: c.back.trim(),
       context: c.context ? c.context.trim() : '',
+      explanation: c.explanation?.trim() || undefined,
       cefrLevel: classifyLocal(c.front) || undefined,
       interval: 0,
       ease: 2.5,
@@ -1713,6 +1739,7 @@ function MainApp() {
 
             {activeTab === 'cefr' && (
               <DecksPage
+                handleOpenBulkCards={setDeckForBulkCards}
                 decks={decks}
                 cards={cards}
                 activeDeckMenuId={activeDeckMenuId}
@@ -1949,6 +1976,14 @@ function MainApp() {
         deck={deckForOptions}
         presets={presets}
       />
+
+      {deckForBulkCards && (
+        <BulkCardsModal
+          deck={deckForBulkCards}
+          onClose={() => setDeckForBulkCards(null)}
+          onSave={(deckId, list) => handleImportGeneratedCards(deckId, false, '', list)}
+        />
+      )}
 
       <CardModal
         isOpen={isCardModalOpen}
