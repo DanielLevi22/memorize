@@ -638,7 +638,7 @@ function MainApp() {
     audioBlob: Blob | null,
     tags: string[],
     explanation?: string
-  ) => {
+  ): Promise<boolean> => {
     // Helper function to classify and save card level asynchronously in the background
     const classifyCardAsync = async (card: Card) => {
       const hasAI = aiProvider === 'ollama' || geminiApiKey.trim().length > 0;
@@ -680,7 +680,7 @@ function MainApp() {
 
         if (isDuplicate) {
           toast.error('Esta frase já existe neste baralho!');
-          return;
+          return false;
         }
 
         const updatedNote: Note = {
@@ -729,7 +729,7 @@ function MainApp() {
       setCardToEdit(null);
     } else {
       // 2. Criar Nova Nota e Gerar Cartões
-      if (!deckForNewCard) return;
+      if (!deckForNewCard) return false;
 
       // Impedir duplicados no mesmo baralho ao criar
       const frontText = fields[0]?.trim().toLowerCase();
@@ -741,7 +741,7 @@ function MainApp() {
 
       if (isDuplicate) {
         toast.error('Esta frase já existe neste baralho!');
-        return;
+        return false;
       }
 
       const noteId = crypto.randomUUID();
@@ -771,10 +771,8 @@ function MainApp() {
         }
         await db.cards.bulkAdd(toAdd);
       }
-
-      setIsCardModalOpen(false);
-      setDeckForNewCard(null);
     }
+    return true;
   };
 
   const handleToggleSuspendCard = async (card: Card) => {

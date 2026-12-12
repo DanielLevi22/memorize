@@ -917,7 +917,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
         <div className={`flashcard-3d w-full h-full cursor-pointer ${isFlipped ? 'flipped' : ''}`}>
           
           {/* FRENTE DO CARD */}
-          <div className="card-face front bg-card border border-border rounded-2xl p-6 flex flex-col shadow-xl relative break-words">
+          <div className="card-face front bg-card border border-border rounded-2xl p-6 flex flex-col shadow-xl relative wrap-anywhere">
             <span className="self-start text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">
               {studyMode === 'writing' ? '✍️ Modo Escrita' : studyMode === 'speaking' ? '🗣️ Modo Fala' : '🎴 Frente'}
             </span>
@@ -1259,7 +1259,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
           </div>
 
           {/* VERSO DO CARD */}
-          <div className="card-face back bg-card border border-border rounded-2xl p-6 flex flex-col shadow-xl relative break-words">
+          <div className="card-face back bg-card border border-border rounded-2xl p-6 flex flex-col shadow-xl relative wrap-anywhere">
             <span className="self-start text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold uppercase tracking-wide border border-primary/20">
               Significado
             </span>

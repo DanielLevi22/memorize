@@ -3328,7 +3328,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
 
         {/* Fullscreen PDF Dialog */}
         <Dialog open={isFullscreenPdfOpen} onOpenChange={(open) => !open && setIsFullscreenPdfOpen(false)}>
-          <DialogContent className="bg-card border-none ring-0 gap-0 max-w-none sm:max-w-none w-screen h-screen flex flex-col p-0 m-0 rounded-none top-0 left-0 translate-x-0 translate-y-0">
+          <DialogContent className="bg-card border-none ring-0 gap-0 max-w-none sm:max-w-none max-h-none w-screen h-screen flex flex-col p-0 m-0 rounded-none top-0 left-0 translate-x-0 translate-y-0">
             <DialogHeader className="p-4 border-b border-border/40 pr-12 flex-shrink-0">
               <DialogTitle className="flex items-center gap-2 text-foreground font-black text-sm md:text-base">
                 <BookOpen className="text-violet-500" size={18} />

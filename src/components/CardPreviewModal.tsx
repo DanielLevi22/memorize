@@ -177,7 +177,7 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
           <div className={`flashcard-3d w-full h-full cursor-pointer ${isFlipped ? 'flipped' : ''}`}>
             
             {/* FRENTE DO CARD */}
-            <div className="card-face front bg-muted/40 border border-border rounded-2xl p-5 flex flex-col shadow-md relative break-words">
+            <div className="card-face front bg-muted/40 border border-border rounded-2xl p-5 flex flex-col shadow-md relative wrap-anywhere">
               <span className="self-start text-[9px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">
                 Frente
               </span>
@@ -248,7 +248,7 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
             </div>
 
             {/* VERSO DO CARD */}
-            <div className="card-face back bg-muted/40 border border-border rounded-2xl p-5 flex flex-col shadow-md relative break-words">
+            <div className="card-face back bg-muted/40 border border-border rounded-2xl p-5 flex flex-col shadow-md relative wrap-anywhere">
               <span className="self-start text-[9px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold uppercase tracking-wide border border-primary/20">
                 Significado
               </span>

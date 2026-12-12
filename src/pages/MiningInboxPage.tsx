@@ -1667,7 +1667,7 @@ export function MiningInboxPage({
       {/* --- EXPORT TO READING DIALOG (MODAL) --- */}
       {isExportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-zinc-900 border border-zinc-800/80 w-full max-w-md rounded-2xl shadow-2xl p-6 relative overflow-hidden space-y-4 animate-in zoom-in-95 duration-200">
+          <div className="bg-zinc-900 border border-zinc-800/80 w-full max-w-md max-h-full rounded-2xl shadow-2xl p-6 relative overflow-y-auto wrap-anywhere space-y-4 animate-in zoom-in-95 duration-200">
             
             {/* Header */}
             <div className="flex items-center justify-between border-b border-zinc-800/40 pb-3">
@@ -1840,7 +1840,7 @@ export function MiningInboxPage({
       {/* Password Modal */}
       {isPasswordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-zinc-900 border border-zinc-800/80 rounded-2xl w-full max-w-md p-6 shadow-2xl relative space-y-4 animate-scaleUp">
+          <div className="bg-zinc-900 border border-zinc-800/80 rounded-2xl w-full max-w-md max-h-full overflow-y-auto wrap-anywhere p-6 shadow-2xl relative space-y-4 animate-scaleUp">
             <button
               onClick={() => setIsPasswordModalOpen(false)}
               className="absolute right-4 top-4 p-1 rounded-lg hover:bg-zinc-850 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
@@ -1906,7 +1906,7 @@ export function MiningInboxPage({
       {/* --- CONFIRM EXPORT MODAL --- */}
       {isConfirmExportOpen && confirmExportData && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="bg-zinc-900 border border-zinc-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 relative overflow-hidden space-y-5 animate-in zoom-in-95 duration-200">
+          <div className="bg-zinc-900 border border-zinc-800 w-full max-w-sm max-h-full rounded-2xl shadow-2xl p-6 relative overflow-y-auto wrap-anywhere space-y-5 animate-in zoom-in-95 duration-200">
             {/* Design header */}
             <div className="flex flex-col items-center text-center space-y-3">
               <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 animate-bounce">
