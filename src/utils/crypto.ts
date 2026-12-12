@@ -110,3 +110,25 @@ export async function decryptData(envelope: EncryptedEnvelope, password: string)
     throw new Error('Senha incorreta ou arquivo de sincronização corrompido.');
   }
 }
+
+const SALT_BYTES = 16;
+const IV_BYTES = 12;
+
+/** Cifra um arquivo. Formato binário: salt (16) + iv (12) + conteúdo, sem o custo do base64. */
+export async function encryptBlob(blob: Blob, password: string): Promise<Blob> {
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const key = await deriveKey(password, salt);
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await blob.arrayBuffer());
+  return new Blob([salt, iv, ciphertext], { type: 'application/octet-stream' });
+}
+
+/** Inverso de `encryptBlob`. Lança erro se a senha estiver errada ou o arquivo corrompido. */
+export async function decryptBlob(blob: Blob, password: string, type: string): Promise<Blob> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const salt = bytes.slice(0, SALT_BYTES);
+  const iv = bytes.slice(SALT_BYTES, SALT_BYTES + IV_BYTES);
+  const key = await deriveKey(password, salt);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, bytes.slice(SALT_BYTES + IV_BYTES));
+  return new Blob([plain], { type });
+}

@@ -1,219 +1,307 @@
-import { db, miningDb } from '../db/db';
-import type { Deck, Card, Note, Revision, DeckPreset, TextResource, ReadingSession, ReadingCollection, ChatMessage, MiningItem, MinedSentence } from '../types';
+import type { Table } from 'dexie';
+import { db, miningDb, deletionKey, withoutDeletionLog, SYNCED_TABLES, type SyncedTable } from '../db/db';
+import { getStreak, mergeStreaks, saveStreak } from './streak';
+import type { AudioTrack, Deletion, MediaInfo, MiningItem, Streak, TrackMediaField } from '../types';
 
-// Helper to convert Blob to base64 data URL
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
+ 
+
+// --- BLOBS <-> BASE64 ---
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const chunkSize = 0x8000; // Evita estourar o limite de argumentos do fromCharCode
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`;
 }
 
-// Helper to convert base64 data URL back to Blob
-async function base64ToBlob(base64DataUrl: string): Promise<Blob> {
-  const res = await fetch(base64DataUrl);
-  return await res.blob();
+async function base64ToBlob(dataUrl: string): Promise<Blob> {
+  return (await fetch(dataUrl)).blob();
 }
 
-export interface ExportPayload {
+/** Campos binários de cada tabela, gravados no JSON como `<campo>Base64`. */
+const BLOB_FIELDS: Partial<Record<SyncedTable, string[]>> = {
+  notes: ['audio'],
+  cards: ['audio'],
+  texts: ['pdfFile'],
+  playlists: ['coverImage']
+};
+
+export const TRACK_MEDIA_FIELDS: TrackMediaField[] = ['audioFile', 'instrumentalFile', 'vocalFile'];
+
+// --- FORMATO DO BACKUP ---
+
+export type ExportPayload = {
   version: string;
   exportType: string;
-  decks: Deck[];
-  cards: any[];
-  notes: any[];
-  revisions: Revision[];
-  presets: DeckPreset[];
-  texts?: any[]; // Nova tabela unificada
-  readings?: any[]; // Mantido para compatibilidade reversa
-  readingSessions: ReadingSession[];
-  readingCollections: ReadingCollection[];
-  chatMessages: ChatMessage[];
-  minedSentences?: MinedSentence[];
   exportedAt: number;
+  deletions?: Deletion[];
+  streak?: Streak;
+  cefrProgress?: Record<string, string>;
+  readings?: any[]; // Nome antigo de `texts`
+} & Partial<Record<SyncedTable, any[]>>;
+
+const PROGRESS_KEYS = [
+  'memorize_cefr_unlocked_level', 'memorize_cefr_start_level', 'memorize_cefr_target_level',
+  'memorize_cefr_target_days', 'memorize_cefr_journey_start'
+];
+
+const hasLocalStorage = () => typeof localStorage !== 'undefined';
+
+// --- EXPORTAÇÃO ---
+
+async function serializeRow(table: SyncedTable, row: any, includeTrackAudio: boolean) {
+  const out = { ...row };
+
+  for (const field of BLOB_FIELDS[table] ?? []) {
+    const blob = out[field] as Blob | undefined;
+    delete out[field];
+    if (blob) out[`${field}Base64`] = await blobToBase64(blob);
+  }
+
+  if (table === 'audioTracks') {
+    // O áudio das faixas vai em arquivos separados (ver mediaSync.ts): embutido aqui, uma
+    // biblioteca de músicas passaria do tamanho máximo de uma string no navegador.
+    const media: Partial<Record<TrackMediaField, MediaInfo>> = { ...row.pendingMedia };
+    delete out.pendingMedia;
+    for (const field of TRACK_MEDIA_FIELDS) {
+      const blob = out[field] as Blob | undefined;
+      delete out[field];
+      if (!blob?.size) continue;
+      media[field] = { size: blob.size, type: blob.type };
+      if (includeTrackAudio) out[`${field}Base64`] = await blobToBase64(blob);
+    }
+    out.media = media;
+  }
+
+  return out;
 }
 
-/**
- * Exporta toda a base de dados do IndexedDB em um único objeto JSON serializável.
- */
-export async function exportDatabase(): Promise<ExportPayload> {
-  const decks = await db.decks.toArray();
-  const rawCards = await db.cards.toArray();
-  const rawNotes = await db.notes.toArray();
-  const revisions = await db.revisions.toArray();
-  const presets = await db.presets.toArray();
-  const rawTexts = await db.texts.toArray();
-  const readingSessions = await db.readingSessions.toArray();
-  const readingCollections = await db.readingCollections.toArray();
-  const chatMessages = await db.chatMessages.toArray();
+/** Tamanho total, em bytes, dos áudios das faixas guardadas neste aparelho. */
+export async function getTrackAudioSize(): Promise<number> {
+  let total = 0;
+  await db.audioTracks.each(track => {
+    for (const field of TRACK_MEDIA_FIELDS) total += track[field]?.size ?? 0;
+  });
+  return total;
+}
 
-  // Serializa cartões (áudios em base64)
-  const cards = [];
-  for (const card of rawCards) {
-    let audioBase64 = undefined;
-    if (card.audio) {
-      audioBase64 = await blobToBase64(card.audio);
-    }
-    const { audio, ...rest } = card;
-    cards.push({ ...rest, audioBase64 });
-  }
+/** Exporta toda a base de dados em um único objeto JSON serializável. */
+export async function exportDatabase(
+  { includeTrackAudio = false }: { includeTrackAudio?: boolean } = {}
+): Promise<ExportPayload> {
+  await db.flushDeletionLogs();
 
-  // Serializa notas (áudios em base64)
-  const notes = [];
-  for (const note of rawNotes) {
-    let audioBase64 = undefined;
-    if (note.audio) {
-      audioBase64 = await blobToBase64(note.audio);
-    }
-    const { audio, ...rest } = note;
-    notes.push({ ...rest, audioBase64 });
-  }
-
-  // Serializa textos (PDFs em base64)
-  const texts = [];
-  for (const text of rawTexts) {
-    let pdfFileBase64 = undefined;
-    if (text.pdfFile) {
-      pdfFileBase64 = await blobToBase64(text.pdfFile);
-    }
-    const { pdfFile, ...rest } = text;
-    texts.push({ ...rest, pdfFileBase64 });
-  }
-
-  const minedSentences = await db.minedSentences?.toArray().catch(() => []) || [];
-
-  return {
-    version: '1.1',
+  const payload: ExportPayload = {
+    version: '1.2',
     exportType: 'full-sync',
-    decks,
-    cards,
-    notes,
-    revisions,
-    presets,
-    texts,
-    readingSessions,
-    readingCollections,
-    chatMessages,
-    minedSentences,
     exportedAt: Date.now(),
+    deletions: await db.deletions.toArray()
   };
+
+  for (const table of SYNCED_TABLES) {
+    const rows = [];
+    for (const row of await db.table(table).toArray()) {
+      rows.push(await serializeRow(table, row, includeTrackAudio));
+    }
+    payload[table] = rows;
+  }
+
+  if (hasLocalStorage()) {
+    payload.streak = getStreak();
+    payload.cefrProgress = Object.fromEntries(
+      PROGRESS_KEYS.flatMap(key => {
+        const value = localStorage.getItem(key);
+        return value === null ? [] : [[key, value]];
+      })
+    );
+  }
+
+  return payload;
 }
 
-/**
- * Função genérica para sincronizar tabelas com base no campo updatedAt.
- */
-async function mergeTable<T extends { id: string; updatedAt?: number }>(
-  table: any,
-  remoteItems: any[] | undefined,
-  blobConverter?: (item: any) => Promise<T>
-) {
-  if (!remoteItems) return;
+// --- IMPORTAÇÃO ---
 
-  const localItems = await table.toArray();
-  const localMap = new Map<string, T>(localItems.map((item: any) => [item.id, item]));
+async function deserializeRow(table: SyncedTable, remote: any): Promise<any> {
+  const row = { ...remote };
 
-  for (let remoteItem of remoteItems) {
-    if (blobConverter) {
-      remoteItem = await blobConverter(remoteItem);
-    }
+  for (const field of BLOB_FIELDS[table] ?? []) {
+    const encoded = row[`${field}Base64`];
+    delete row[`${field}Base64`];
+    if (encoded) row[field] = await base64ToBlob(encoded);
+  }
 
-    const localItem = localMap.get(remoteItem.id);
-    if (!localItem) {
-      // Adiciona o item se não existir localmente
-      await table.add(remoteItem);
-    } else {
-      // Se existir, atualiza apenas se a versão remota for mais recente
-      const remoteUpdate = remoteItem.updatedAt || 0;
-      const localUpdate = localItem.updatedAt || 0;
-      if (remoteUpdate > localUpdate) {
-        await table.put(remoteItem);
+  if (table === 'texts') {
+    // Campos ausentes em backups antigos
+    row.type ||= 'reading';
+    row.showInReadings ??= true;
+  }
+
+  if (table === 'audioTracks') {
+    const media: NonNullable<AudioTrack['pendingMedia']> = row.media ?? {};
+    delete row.media;
+    const local = await db.audioTracks.get(row.id);
+    const pending: NonNullable<AudioTrack['pendingMedia']> = {};
+
+    for (const field of TRACK_MEDIA_FIELDS) {
+      const encoded = row[`${field}Base64`];
+      delete row[`${field}Base64`];
+      const info = media[field];
+      if (encoded) {
+        row[field] = await base64ToBlob(encoded);
+      } else if (info) {
+        const localBlob = local?.[field];
+        if (localBlob?.size === info.size) row[field] = localBlob;
+        else pending[field] = info;
       }
     }
+
+    row.audioFile ??= new Blob([], { type: pending.audioFile?.type });
+    if (Object.keys(pending).length > 0) row.pendingMedia = pending;
+  }
+
+  return row;
+}
+
+/** Momento da última mudança do item. Registros de histórico só têm `timestamp`. */
+const lastChange = (row: any): number => row.updatedAt ?? row.timestamp ?? 0;
+
+const isDeleted = (deletion: Deletion | undefined, row: any): boolean =>
+  !!deletion && deletion.deletedAt > Math.max(lastChange(row), deletion.revivedAt ?? 0);
+
+function mergeDeletions(a: Deletion[], b: Deletion[]): Map<string, Deletion> {
+  const merged = new Map<string, Deletion>();
+  for (const item of [...a, ...b]) {
+    const known = merged.get(item.key);
+    const revivedAt = Math.max(known?.revivedAt ?? 0, item.revivedAt ?? 0);
+    merged.set(item.key, {
+      key: item.key,
+      deletedAt: Math.max(known?.deletedAt ?? 0, item.deletedAt),
+      ...(revivedAt ? { revivedAt } : {})
+    });
+  }
+  return merged;
+}
+
+/** Converte as tabelas presentes no payload. Feito antes da transação, pois usa `fetch`. */
+async function deserializeTables(payload: ExportPayload): Promise<Map<SyncedTable, any[]>> {
+  const tables = new Map<SyncedTable, any[]>();
+  for (const table of SYNCED_TABLES) {
+    const remote = payload[table] ?? (table === 'texts' ? payload.readings : undefined);
+    if (!Array.isArray(remote)) continue;
+    const rows = [];
+    for (const row of remote) rows.push(await deserializeRow(table, row));
+    tables.set(table, rows);
+  }
+  return tables;
+}
+
+/** Grava tudo ou nada: uma falha no meio não deixa a base pela metade. */
+function writeTransaction(fn: () => Promise<void>): Promise<void> {
+  const tables: Table[] = [...SYNCED_TABLES.map(name => db.table(name)), db.deletions];
+  return db.transaction('rw', tables, async tx => {
+    withoutDeletionLog(tx);
+    await fn();
+  });
+}
+
+const CEFR_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+function importProgress(payload: ExportPayload, overwrite: boolean) {
+  if (!hasLocalStorage()) return;
+  if (payload.streak) saveStreak(overwrite ? payload.streak : mergeStreaks(getStreak(), payload.streak));
+
+  for (const [key, value] of Object.entries(payload.cefrProgress ?? {})) {
+    if (!PROGRESS_KEYS.includes(key)) continue;
+    const local = localStorage.getItem(key);
+    const advancesLevel = key === 'memorize_cefr_unlocked_level' &&
+      CEFR_ORDER.indexOf(value) > CEFR_ORDER.indexOf(local ?? '');
+    if (overwrite || local === null || advancesLevel) localStorage.setItem(key, value);
   }
 }
 
 /**
- * Função genérica para tabelas de log (histórico) append-only.
- * Apenas adiciona registros que não existem localmente.
- */
-async function mergeLogTable<T extends { id: string }>(table: any, remoteItems: T[] | undefined) {
-  if (!remoteItems) return;
-
-  const localItems = await table.toArray();
-  const localIds = new Set<string>(localItems.map((item: any) => item.id));
-
-  const itemsToAdd: T[] = [];
-  for (const remoteItem of remoteItems) {
-    if (!localIds.has(remoteItem.id)) {
-      itemsToAdd.push(remoteItem);
-    }
-  }
-
-  if (itemsToAdd.length > 0) {
-    await table.bulkAdd(itemsToAdd);
-  }
-}
-
-/**
- * Mescla os dados remotos obtidos do Google Drive com o banco de dados IndexedDB local.
- * Implementa a estratégia de sincronização de duas vias (Two-way smart merge).
+ * Mescla os dados da nuvem com os locais, nos dois sentidos: vence a versão mais recente de
+ * cada item, e o que foi apagado em um aparelho é apagado no outro.
  */
 export async function performMergeSync(remotePayload: ExportPayload): Promise<void> {
-  // 1. Sincronizar Presets
-  await mergeTable<DeckPreset>(db.presets, remotePayload.presets);
+  await db.flushDeletionLogs();
+  const remoteTables = await deserializeTables(remotePayload);
 
-  // 2. Sincronizar Coleções de Leitura
-  await mergeTable<ReadingCollection>(db.readingCollections, remotePayload.readingCollections);
+  await writeTransaction(async () => {
+    const deletions = mergeDeletions(await db.deletions.toArray(), remotePayload.deletions ?? []);
 
-  // 3. Sincronizar Decks
-  await mergeTable<Deck>(db.decks, remotePayload.decks);
+    for (const name of SYNCED_TABLES) {
+      const table = db.table(name);
+      const local = new Map<string, any>((await table.toArray()).map(row => [row.id, row]));
+      const toDelete: string[] = [];
+      const toWrite: any[] = [];
 
-  // 4. Sincronizar Notas (convertendo áudios de base64 de volta para Blob)
-  await mergeTable<Note>(db.notes, remotePayload.notes, async (note) => {
-    let audio: Blob | undefined = undefined;
-    if (note.audioBase64) {
-      audio = await base64ToBlob(note.audioBase64);
+      for (const row of local.values()) {
+        if (isDeleted(deletions.get(deletionKey(name, row.id)), row)) toDelete.push(row.id);
+      }
+      for (const row of remoteTables.get(name) ?? []) {
+        if (isDeleted(deletions.get(deletionKey(name, row.id)), row)) continue;
+        const current = local.get(row.id);
+        if (!current || lastChange(row) > lastChange(current)) toWrite.push(row);
+      }
+
+      // Gravar por último: um item excluído localmente e editado depois no outro aparelho volta
+      await table.bulkDelete(toDelete);
+      await table.bulkPut(toWrite);
     }
-    const { audioBase64, ...rest } = note;
-    return { ...rest, audio } as Note;
+
+    await db.deletions.bulkPut([...deletions.values()]);
   });
 
-  // 5. Sincronizar Cartões (convertendo áudios de base64 de volta para Blob)
-  await mergeTable<Card>(db.cards, remotePayload.cards, async (card) => {
-    let audio: Blob | undefined = undefined;
-    if (card.audioBase64) {
-      audio = await base64ToBlob(card.audioBase64);
-    }
-    const { audioBase64, ...rest } = card;
-    return { ...rest, audio } as Card;
-  });
+  importProgress(remotePayload, false);
+}
 
-  // 6. Sincronizar Recursos de Texto (convertendo PDFs de base64 de volta para Blob)
-  const syncTexts = remotePayload.texts || remotePayload.readings || [];
-  await mergeTable<TextResource>(db.texts, syncTexts, async (text) => {
-    let pdfFile: Blob | undefined = undefined;
-    if (text.pdfFileBase64) {
-      pdfFile = await base64ToBlob(text.pdfFileBase64);
-    }
-    const { pdfFileBase64, ...rest } = text;
-    // Garante que o tipo esteja presente caso venha de um backup antigo
-    if (!rest.type) {
-      rest.type = 'reading';
-    }
-    if (rest.showInReadings === undefined) {
-      rest.showInReadings = true;
-    }
-    return { ...rest, pdfFile } as TextResource;
-  });
-
-  // 7. Sincronizar Histórico/Log (Revisões, Sessões de Leitura, Mensagens de Chat, Histórico de Mineração)
-  await mergeLogTable<Revision>(db.revisions, remotePayload.revisions);
-  await mergeLogTable<ReadingSession>(db.readingSessions, remotePayload.readingSessions);
-  await mergeLogTable<ChatMessage>(db.chatMessages, remotePayload.chatMessages);
-  if (db.minedSentences) {
-    await mergeLogTable<MinedSentence>(db.minedSentences, remotePayload.minedSentences);
+/**
+ * Substitui os dados locais pelos da nuvem. Tabelas que o backup não contém (versões antigas)
+ * são preservadas, em vez de esvaziadas.
+ */
+export async function replaceDatabase(payload: ExportPayload): Promise<void> {
+  await db.flushDeletionLogs();
+  const tables = await deserializeTables(payload);
+  if (!tables.has('decks') || !tables.has('cards')) {
+    throw new Error('O backup está incompleto e não pode substituir os dados locais.');
   }
+
+  await writeTransaction(async () => {
+    for (const [name, rows] of tables) {
+      await db.table(name).clear();
+      await db.table(name).bulkPut(rows);
+    }
+    await db.deletions.clear();
+    await db.deletions.bulkPut(payload.deletions ?? []);
+  });
+
+  importProgress(payload, true);
+}
+
+/**
+ * Restaura um arquivo de backup: grava todos os itens dele e mantém o que só existe aqui.
+ * Itens apagados depois do backup voltam, inclusive para os outros aparelhos.
+ */
+export async function restoreBackup(payload: ExportPayload): Promise<void> {
+  await db.flushDeletionLogs();
+  const tables = await deserializeTables(payload);
+  const now = Date.now();
+
+  await writeTransaction(async () => {
+    for (const [name, rows] of tables) {
+      await db.table(name).bulkPut(rows);
+      const known = await db.deletions.bulkGet(rows.map(row => deletionKey(name, row.id)));
+      await db.deletions.bulkPut(
+        known.filter(item => item !== undefined).map(item => ({ ...item, revivedAt: now }))
+      );
+    }
+  });
+
+  importProgress(payload, false);
 }
 
 export interface MiningSyncPayload {

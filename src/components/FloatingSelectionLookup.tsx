@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, X, Loader2, Check } from 'lucide-react';
 import { db } from '../db/db';
+import { useAI } from '../services/ai/AIContext';
 import { Button } from './ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { syncNoteCards } from '../utils/siblings';
@@ -23,6 +24,7 @@ export const FloatingSelectionLookup: React.FC<FloatingSelectionLookupProps> = (
   geminiApiKey,
   readingTitle,
 }) => {
+  const { geminiModel } = useAI();
   const [activeTab, setActiveTab] = useState<'ipa' | 'figured'>('ipa');
   
   // IPA State
@@ -128,7 +130,7 @@ Sua resposta DEVE ser estritamente no formato JSON com as chaves:
 `;
 
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

@@ -1,13 +1,64 @@
+import { toLocalDateStr } from './localDate';
 import type { Card, DeckPreset } from '../types';
 
 // FSRS v4 default parameters
-const FSRS_W = [
+export const FSRS_DEFAULT_WEIGHTS: readonly number[] = [
   0.4, 0.6, 2.4, 5.8,      // w[0]-w[3]: initial stability for grades 1, 2, 3, 4
   4.93, 0.94, 0.86, 0.01,  // w[4]-w[7]: difficulty parameters
   1.49, 0.14, 0.94,        // w[8]-w[10]: successful recall stability parameters
   2.18, 0.05, 0.34, 1.26,  // w[11]-w[14]: forgetting stability parameters
   0.29, 2.61               // w[15]-w[16]: scaling parameters
 ];
+
+export interface FsrsState {
+  difficulty: number;
+  stability: number;
+}
+
+/**
+ * Um passo do FSRS v4: estado de memória antes -> depois de uma resposta.
+ * Função pura, usada tanto no agendamento quanto na calibração dos pesos.
+ */
+export function fsrsNextState(
+  prev: FsrsState | null,
+  grade: number,
+  elapsedDays: number,
+  w: readonly number[] = FSRS_DEFAULT_WEIGHTS
+): FsrsState {
+  const clampDifficulty = (d: number) => Math.max(1, Math.min(10, d));
+  const clampStability = (s: number) => Math.max(0.1, Math.min(36500, s));
+  const initialDifficulty = w[4] - w[5] * (grade - 3);
+
+  if (!prev) {
+    return { difficulty: clampDifficulty(initialDifficulty), stability: clampStability(w[grade - 1]) };
+  }
+
+  const recall = Math.pow(0.9, elapsedDays / prev.stability);
+
+  // Dificuldade com reversão à média
+  const difficulty = clampDifficulty(
+    w[7] * initialDifficulty + (1 - w[7]) * (prev.difficulty - w[6] * (grade - 3))
+  );
+
+  if (grade > 1) {
+    const hardPenalty = grade === 2 ? w[15] : 1;
+    const growth = 1 + Math.exp(w[8]) * (11 - difficulty) * Math.pow(prev.stability, -w[9]) *
+      (Math.exp(w[10] * (1 - recall)) - 1) * hardPenalty;
+    return { difficulty, stability: clampStability(prev.stability * growth) };
+  }
+
+  const forget = w[11] * Math.pow(difficulty, -w[12]) *
+    (Math.pow(prev.stability + 1, w[13]) - 1) * Math.exp(w[14] * (1 - recall));
+  return { difficulty, stability: clampStability(forget) };
+}
+
+/** Pesos calibrados do preset, quando íntegros; senão os padrão. */
+export function resolveFsrsWeights(preset?: DeckPreset): readonly number[] {
+  const custom = preset?.fsrsWeights;
+  return custom?.length === FSRS_DEFAULT_WEIGHTS.length && custom.every(Number.isFinite)
+    ? custom
+    : FSRS_DEFAULT_WEIGHTS;
+}
 
 /**
  * Calcula o agendamento de revisão baseado no algoritmo FSRS v4.
@@ -22,71 +73,23 @@ export function calculateFSRSReview(card: Card, rating: number, preset?: DeckPre
   stability: number;
   lastReview: number;
 } {
-  // Mapeamento: 1 (Errei) -> 1 (Again), 2 (Difícil) -> 2 (Hard), 3 (Bom) -> 3 (Good), 4 (Fácil) -> 4 (Easy)
+  // Mapeamento: 1 (Errei) -> Again, 2 (Difícil) -> Hard, 3 (Bom) -> Good, 4 (Fácil) -> Easy
   const g = Math.max(1, Math.min(4, Math.round(rating)));
-  
-  let difficulty = card.difficulty;
-  let stability = card.stability;
-  let lastReview = card.lastReview;
-  let { repetitions, lapses } = card;
-
   const nowMs = Date.now();
-  const isFirstReview = difficulty === undefined || stability === undefined || lastReview === undefined;
 
-  let nextDifficulty = 5;
-  let nextStability = 1;
+  const prev = card.difficulty !== undefined && card.stability !== undefined && card.lastReview !== undefined
+    ? { difficulty: card.difficulty, stability: card.stability }
+    : null;
+  const elapsedDays = prev ? Math.max(0, nowMs - card.lastReview!) / (24 * 60 * 60 * 1000) : 0;
 
-  if (isFirstReview) {
-    // --- PRIMEIRA REVISÃO (CARD NOVO) ---
-    nextStability = FSRS_W[g - 1];
-    nextDifficulty = FSRS_W[4] - FSRS_W[5] * (g - 3);
-    nextDifficulty = Math.max(1, Math.min(10, nextDifficulty));
-    
-    if (g === 1) {
-      repetitions = 0;
-      lapses += 1;
-    } else {
-      repetitions = 1;
-    }
-  } else {
-    // --- REVISÕES SEGUINTES ---
-    const elapsedMs = Math.max(0, nowMs - lastReview);
-    const t = elapsedMs / (24 * 60 * 60 * 1000); // tempo decorrido em dias
+  const next = fsrsNextState(prev, g, elapsedDays, resolveFsrsWeights(preset));
 
-    // Calcular probabilidade de recall R
-    const R = Math.pow(0.9, t / stability);
+  const repetitions = g === 1 ? 0 : prev ? card.repetitions + 1 : 1;
+  const lapses = g === 1 ? card.lapses + 1 : card.lapses;
 
-    // Atualizar Dificuldade
-    const diffDelta = -FSRS_W[6] * (g - 3);
-    const initialDiff = FSRS_W[4] - FSRS_W[5] * (g - 3);
-    nextDifficulty = difficulty + diffDelta;
-    // Mean reversion
-    nextDifficulty = FSRS_W[7] * initialDiff + (1 - FSRS_W[7]) * nextDifficulty;
-    nextDifficulty = Math.max(1, Math.min(10, nextDifficulty));
-
-    // Atualizar Estabilidade
-    if (g > 1) {
-      // Recall bem-sucedido
-      const hardnessFactor = g === 2 ? FSRS_W[15] : 1;
-      const baseStab = 1 + Math.exp(FSRS_W[8]) * (11 - nextDifficulty) * Math.pow(stability, -FSRS_W[9]) * (Math.exp(FSRS_W[10] * (1 - R)) - 1) * hardnessFactor;
-      nextStability = stability * baseStab;
-      repetitions += 1;
-    } else {
-      // Falha de recall (forgetting)
-      const baseStab = FSRS_W[11] * Math.pow(nextDifficulty, -FSRS_W[12]) * (Math.pow(stability + 1, FSRS_W[13]) - 1) * Math.exp(FSRS_W[14] * (1 - R));
-      nextStability = Math.max(0.1, baseStab);
-      repetitions = 0;
-      lapses += 1;
-    }
-  }
-
-  // Modificador de intervalo geral
-  if (preset) {
-    nextStability = nextStability * preset.intervalModifier;
-  }
-
-  nextStability = Math.max(0.1, Math.min(36500, nextStability));
-  let nextInterval = Math.max(1, Math.round(nextStability));
+  // O modificador ajusta só o intervalo. Gravá-lo na estabilidade faria o efeito se acumular
+  // a cada revisão, já que ela é a entrada do próximo cálculo.
+  let nextInterval = Math.max(1, Math.min(36500, Math.round(next.stability * (preset?.intervalModifier ?? 1))));
 
   // Limitar ao intervalo máximo
   if (preset) {
@@ -95,7 +98,7 @@ export function calculateFSRSReview(card: Card, rating: number, preset?: DeckPre
 
   const nextDueDate = new Date();
   nextDueDate.setDate(nextDueDate.getDate() + nextInterval);
-  const dueDateStr = nextDueDate.toISOString().split('T')[0];
+  const dueDateStr = toLocalDateStr(nextDueDate);
 
   return {
     interval: nextInterval,
@@ -103,8 +106,8 @@ export function calculateFSRSReview(card: Card, rating: number, preset?: DeckPre
     repetitions,
     lapses,
     dueDate: dueDateStr,
-    difficulty: nextDifficulty,
-    stability: nextStability,
+    difficulty: next.difficulty,
+    stability: next.stability,
     lastReview: nowMs
   };
 }
@@ -225,7 +228,7 @@ export function calculateNextReview(card: Card, rating: number, preset?: DeckPre
       if (nextInterval > 0) {
         nextDueDate.setDate(nextDueDate.getDate() + nextInterval);
       }
-      const dueDateStr = nextDueDate.toISOString().split('T')[0];
+      const dueDateStr = toLocalDateStr(nextDueDate);
 
       return {
         interval: nextInterval,
@@ -253,7 +256,7 @@ export function calculateNextReview(card: Card, rating: number, preset?: DeckPre
     if (relearningSteps.length > 0) {
       // Entra em reaprendizagem
       const nextDueDate = new Date();
-      const dueDateStr = nextDueDate.toISOString().split('T')[0];
+      const dueDateStr = toLocalDateStr(nextDueDate);
       return {
         interval: 0,
         ease: Math.max(1.3, (card.ease || preset.startingEase || 2.5) - 0.2),
@@ -269,7 +272,7 @@ export function calculateNextReview(card: Card, rating: number, preset?: DeckPre
       // Sem passos de reaprendizagem, agenda direto para os dias calculados
       const nextDueDate = new Date();
       nextDueDate.setDate(nextDueDate.getDate() + nextLapseInt);
-      const dueDateStr = nextDueDate.toISOString().split('T')[0];
+      const dueDateStr = toLocalDateStr(nextDueDate);
       return {
         interval: nextLapseInt,
         ease: Math.max(1.3, (card.ease || preset.startingEase || 2.5) - 0.2),
@@ -353,7 +356,7 @@ export function calculateNextReview(card: Card, rating: number, preset?: DeckPre
 
   const nextDueDate = new Date();
   nextDueDate.setDate(nextDueDate.getDate() + interval);
-  const dueDateStr = nextDueDate.toISOString().split('T')[0];
+  const dueDateStr = toLocalDateStr(nextDueDate);
 
   return {
     interval,

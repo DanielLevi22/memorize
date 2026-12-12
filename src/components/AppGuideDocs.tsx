@@ -454,7 +454,7 @@ export const AppGuideDocs: React.FC<AppGuideDocsProps> = ({ initialTab = 'overvi
                   <ul className="list-disc pl-4 text-xs text-muted-foreground space-y-1.5">
                     <li>Abra a transcrição da faixa e vá para a aba <strong>Sincronizar / Editar</strong>.</li>
                     <li>Clique no botão roxo <strong>✨ Transcrever com IA</strong>.</li>
-                    <li>O sistema enviará o áudio ao modelo <strong>Gemini 2.5 Flash</strong> (usando sua API key configurada nas Opções), que fará a transcrição exata linha por linha, a marcação de tempo automática de início de cada frase e a tradução para o português.</li>
+                    <li>O sistema enviará o áudio ao modelo do <strong>Gemini</strong> escolhido nas Configurações (usando sua API key), que fará a transcrição exata linha por linha, a marcação de tempo automática de início de cada frase e a tradução para o português.</li>
                   </ul>
                 </div>
 

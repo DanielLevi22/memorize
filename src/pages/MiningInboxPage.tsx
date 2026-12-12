@@ -36,6 +36,7 @@ export function MiningInboxPage({
   const { 
     aiProvider, 
     setAiProvider,
+    geminiModel,
     ollamaApiUrl
   } = useAI();
 
@@ -424,7 +425,7 @@ export function MiningInboxPage({
         // PROVEDOR SELECIONADO: GEMINI
         // Faz todo o processo (extração + tradução + explicação) em uma única chamada.
         // =========================================================================
-        const geminiService = new GeminiProvider(geminiApiKey);
+        const geminiService = new GeminiProvider(geminiApiKey, geminiModel);
         let systemPrompt = '';
         let userPrompt = '';
         let images: Array<{ mimeType: string; data: string }> | undefined = undefined;
@@ -513,7 +514,7 @@ export function MiningInboxPage({
         // --- 2. Tradução e Análise (Gemini se disponível, senão API de Tradução Gratuita) ---
         if (geminiApiKey.trim()) {
           try {
-            const geminiService = new GeminiProvider(geminiApiKey);
+            const geminiService = new GeminiProvider(geminiApiKey, geminiModel);
             const geminiSystemPrompt = "Você é um assistente especialista em traduzir e explicar frases em inglês.";
             const geminiUserPrompt = `Analise a seguinte frase em inglês. Traduza-a para o português do Brasil e escreva uma breve explicação gramatical/contextual em português sobre as palavras-chave ou expressões. Mantenha a explicação curta e formatada em tópicos com Markdown (Markdown bullet points). ${themeContext} ATENÇÃO: O campo "explanation" e todas as notas explicativas devem ser escritas INTEGRALMENTE EM PORTUGUÊS. Nunca use inglês para as explicações. Retorne APENAS um objeto JSON válido no seguinte formato: {\n  "translation": "tradução em português",\n  "explanation": "explicação curta da frase/palavras novas em português"\n}. A frase é: "${originalText}"`;
             
@@ -609,7 +610,7 @@ export function MiningInboxPage({
     setExportTheme('');
     
     const todayStr = new Date().toLocaleDateString('pt-BR');
-    let defaultTitle = `Mineração - ${todayStr}`;
+    const defaultTitle = `Mineração - ${todayStr}`;
     setNewTextTitle(defaultTitle);
 
     const defaultCollId = collections.length > 0 ? '' : 'new_collection';
@@ -778,7 +779,7 @@ export function MiningInboxPage({
     setExportTheme('');
     
     const todayStr = new Date().toLocaleDateString('pt-BR');
-    let defaultTitle = `Mineração - ${todayStr}`;
+    const defaultTitle = `Mineração - ${todayStr}`;
     setNewTextTitle(defaultTitle);
 
     const defaultCollId = collections.length > 0 ? '' : 'new_collection';
@@ -1040,7 +1041,7 @@ export function MiningInboxPage({
               onChange={(e) => setAiProvider(e.target.value as 'gemini' | 'ollama')}
               className="bg-transparent text-xs font-bold text-foreground outline-none border-none cursor-pointer pr-1 focus:text-violet-400"
             >
-              <option value="gemini" className="bg-zinc-950 text-foreground">Gemini Flash (Nuvem)</option>
+              <option value="gemini" className="bg-zinc-950 text-foreground">Gemini (Nuvem)</option>
               <option value="ollama" className="bg-zinc-950 text-foreground">Ollama (Local / Auto)</option>
             </select>
           </div>
@@ -1666,7 +1667,7 @@ export function MiningInboxPage({
       {/* --- EXPORT TO READING DIALOG (MODAL) --- */}
       {isExportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-zinc-900 border border-zinc-800/80 w-full max-w-md rounded-2xl shadow-2xl p-6 relative overflow-hidden space-y-4 animate-in zoom-in-95 duration-200">
+          <div className="bg-zinc-900 border border-zinc-800/80 w-full max-w-md max-h-full rounded-2xl shadow-2xl p-6 relative overflow-y-auto wrap-anywhere space-y-4 animate-in zoom-in-95 duration-200">
             
             {/* Header */}
             <div className="flex items-center justify-between border-b border-zinc-800/40 pb-3">
@@ -1839,7 +1840,7 @@ export function MiningInboxPage({
       {/* Password Modal */}
       {isPasswordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-zinc-900 border border-zinc-800/80 rounded-2xl w-full max-w-md p-6 shadow-2xl relative space-y-4 animate-scaleUp">
+          <div className="bg-zinc-900 border border-zinc-800/80 rounded-2xl w-full max-w-md max-h-full overflow-y-auto wrap-anywhere p-6 shadow-2xl relative space-y-4 animate-scaleUp">
             <button
               onClick={() => setIsPasswordModalOpen(false)}
               className="absolute right-4 top-4 p-1 rounded-lg hover:bg-zinc-850 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
@@ -1905,7 +1906,7 @@ export function MiningInboxPage({
       {/* --- CONFIRM EXPORT MODAL --- */}
       {isConfirmExportOpen && confirmExportData && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="bg-zinc-900 border border-zinc-800 w-full max-w-sm rounded-2xl shadow-2xl p-6 relative overflow-hidden space-y-5 animate-in zoom-in-95 duration-200">
+          <div className="bg-zinc-900 border border-zinc-800 w-full max-w-sm max-h-full rounded-2xl shadow-2xl p-6 relative overflow-y-auto wrap-anywhere space-y-5 animate-in zoom-in-95 duration-200">
             {/* Design header */}
             <div className="flex flex-col items-center text-center space-y-3">
               <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 animate-bounce">

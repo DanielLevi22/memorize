@@ -249,3 +249,11 @@ export const classifyWordAccuracy = (spoken: string, expected: string): WordAccu
   if (distance <= DIFFERENT_WORD_THRESHOLD) return 'close';
   return 'incorrect';
 };
+
+/** Palavras esperadas que não foram ditas corretamente, sem repetição e sem palavras de 1-2 letras. */
+export const findMissedWords = (spoken: string[], expected: string[]): string[] => {
+  const missed = expected.filter(word =>
+    word.length > 2 && !spoken.some(s => classifyWordAccuracy(s, word) === 'correct')
+  );
+  return [...new Set(missed)];
+};

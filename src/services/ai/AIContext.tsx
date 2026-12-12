@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useMemo } from 'react';
 import type { AIService } from './types';
 import { GeminiProvider } from './providers/gemini';
 import { OllamaProvider } from './providers/ollama';
+import { DEFAULT_GEMINI_MODEL } from './geminiModels';
 
 interface AIContextProps {
   aiService: AIService;
@@ -9,6 +10,8 @@ interface AIContextProps {
   setAiProvider: (provider: 'gemini' | 'ollama') => void;
   geminiApiKey: string;
   setGeminiApiKey: (key: string) => void;
+  geminiModel: string;
+  setGeminiModel: (model: string) => void;
   ollamaApiUrl: string;
   setOllamaApiUrl: (url: string) => void;
   ollamaModel: string;
@@ -27,6 +30,10 @@ export function AIProvider({ children }: { children: React.ReactNode }) {
 
   const [geminiApiKey, setGeminiApiKeyState] = useState<string>(() => {
     return localStorage.getItem('memorize_gemini_api_key') || '';
+  });
+
+  const [geminiModel, setGeminiModelState] = useState<string>(() => {
+    return localStorage.getItem('memorize_gemini_model') || DEFAULT_GEMINI_MODEL;
   });
 
   const [ollamaApiUrl, setOllamaApiUrlState] = useState<string>(() => {
@@ -48,6 +55,11 @@ export function AIProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('memorize_gemini_api_key', key);
   };
 
+  const setGeminiModel = (model: string) => {
+    setGeminiModelState(model);
+    localStorage.setItem('memorize_gemini_model', model);
+  };
+
   const setOllamaApiUrl = (url: string) => {
     setOllamaApiUrlState(url);
     localStorage.setItem('memorize_ollama_api_url', url);
@@ -63,8 +75,8 @@ export function AIProvider({ children }: { children: React.ReactNode }) {
     if (aiProvider === 'ollama') {
       return new OllamaProvider(ollamaApiUrl, ollamaModel);
     }
-    return new GeminiProvider(geminiApiKey);
-  }, [aiProvider, geminiApiKey, ollamaApiUrl, ollamaModel]);
+    return new GeminiProvider(geminiApiKey, geminiModel);
+  }, [aiProvider, geminiApiKey, geminiModel, ollamaApiUrl, ollamaModel]);
 
   // Test active service connection
   const testConnection = async (): Promise<boolean> => {
@@ -87,6 +99,8 @@ export function AIProvider({ children }: { children: React.ReactNode }) {
         setAiProvider,
         geminiApiKey,
         setGeminiApiKey,
+        geminiModel,
+        setGeminiModel,
         ollamaApiUrl,
         setOllamaApiUrl,
         ollamaModel,

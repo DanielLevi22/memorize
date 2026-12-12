@@ -176,6 +176,10 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({ onPlayTrackInKaraoke
 
   const handlePlayTrack = (track: AudioTrack) => {
     cleanupAudio();
+    if (!track.audioFile.size) {
+      toast.error('O áudio desta faixa ainda não foi baixado. Sincronize com o Google Drive.');
+      return;
+    }
     setCurrentPlayTrack(track);
     try {
       const url = URL.createObjectURL(track.audioFile);

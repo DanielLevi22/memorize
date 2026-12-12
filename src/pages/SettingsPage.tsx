@@ -7,6 +7,7 @@ import { downloadPresetFile, openPresetFile, deserializePreset } from '../utils/
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../components/ui/dialog';
 import { AlertTriangle } from 'lucide-react';
+import { GeminiModelSelect } from '../components/GeminiModelSelect';
 import { useAI } from '../services/ai/AIContext';
 
 interface SettingsPageProps {
@@ -54,7 +55,7 @@ interface SettingsPageProps {
   driveAccessToken: string;
   handleDisconnectDrive: () => Promise<void>;
   onNavigateTab?: (
-    tab: 'dashboard' | 'stats' | 'cards' | 'profile' | 'settings' | 'history' | 'reading' | 'guide' | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke',
+    tab: 'dashboard' | 'stats' | 'cards' | 'profile' | 'settings' | 'history' | 'reading' | 'guide' | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke' | 'library',
     subTab?: 'overview' | 'shortcuts' | 'reading' | 'srs_presets' | 'srs_math' | 'ollama_setup'
   ) => void;
 }
@@ -1395,6 +1396,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <p className="text-[10px] text-emerald-500 font-bold animate-pulse">
                   ✅ Chave de API salva com sucesso!
                 </p>
+              )}
+              {geminiApiKey && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-foreground">Modelo do Gemini</span>
+                  <GeminiModelSelect className="bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer min-w-0 max-w-[60%]" />
+                </div>
               )}
               <p className="text-[10px] text-muted-foreground leading-relaxed mt-1">
                 Sua chave é salva <strong>somente no seu navegador (localStorage)</strong> de forma 100% segura e privada. Ela é enviada diretamente para a API oficial da Google para gerar os cartões.

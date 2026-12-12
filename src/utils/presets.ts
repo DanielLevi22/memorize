@@ -1,3 +1,4 @@
+import { todayLocalStr } from './localDate';
 import type { Deck, DeckPreset } from '../types';
 
 /**
@@ -227,7 +228,7 @@ export function resolveDeckPreset(
 
   // Aplicar overrides do baralho para o algoritmo se existirem
   let fsrsEnabled = basePreset.fsrsEnabled;
-  const today = todayStr || new Date().toISOString().split('T')[0];
+  const today = todayStr || todayLocalStr();
 
   if (deck.algoLimitType === 'deck' && deck.algoLimitValue) {
     fsrsEnabled = deck.algoLimitValue === 'FSRS';

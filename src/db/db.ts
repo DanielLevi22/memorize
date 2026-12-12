@@ -1,5 +1,23 @@
+import { toLocalDateStr, todayLocalStr } from '../utils/localDate';
 import Dexie, { type Table } from 'dexie';
-import type { Deck, Card, Note, Revision, DeckPreset, TextResource, ReadingSession, ReadingCollection, ChatMessage, AudioTrack, Playlist, CefrExam, CefrExamAttempt, MiningItem, MinedSentence } from '../types';
+import type { Deletion, Deck, Card, Note, Revision, DeckPreset, TextResource, ReadingSession, ReadingCollection, ChatMessage, AudioTrack, Playlist, CefrExam, CefrExamAttempt, MiningItem, MinedSentence } from '../types';
+
+/** Tabelas que entram na sincronização e no backup. */
+export const SYNCED_TABLES = [
+  'presets', 'readingCollections', 'decks', 'notes', 'cards', 'texts', 'playlists', 'audioTracks',
+  'revisions', 'readingSessions', 'chatMessages', 'minedSentences', 'cefrExamAttempts'
+] as const;
+export type SyncedTable = typeof SYNCED_TABLES[number];
+
+export const deletionKey = (table: SyncedTable, id: string) => `${table}:${id}`;
+
+const transactionsWithoutLog = new WeakSet<object>();
+
+/**
+ * Marca a transação para que suas exclusões não sejam registradas. Usado pela própria
+ * sincronização, que apenas repete exclusões feitas em outro aparelho.
+ */
+export const withoutDeletionLog = (tx: object) => { transactionsWithoutLog.add(tx); };
 
 class MemorizeDatabase extends Dexie {
   decks!: Table<Deck>;
@@ -17,6 +35,8 @@ class MemorizeDatabase extends Dexie {
   cefrExamAttempts!: Table<CefrExamAttempt>;
   miningItems!: Table<MiningItem>;
   minedSentences!: Table<MinedSentence>;
+
+  deletions!: Table<Deletion>;
 
   constructor() {
     super('MemorizeDatabase');
@@ -332,6 +352,46 @@ class MemorizeDatabase extends Dexie {
       miningItems: 'id, status, createdAt',
       minedSentences: 'id, timestamp'
     });
+
+    // v15: registro de exclusões, para a sincronização não ressuscitar itens apagados
+    this.version(15).stores({
+      deletions: 'key, deletedAt'
+    });
+
+    for (const name of SYNCED_TABLES) {
+      this.table(name).hook('deleting', (id, _item, tx) => {
+        if (tx.mode === 'versionchange' || transactionsWithoutLog.has(tx)) return;
+
+        let keys = this.deletedKeys.get(tx);
+        if (!keys) {
+          const created: string[] = [];
+          keys = created;
+          this.deletedKeys.set(tx, created);
+          // A tabela `deletions` pode não fazer parte da transação de quem apagou, então o
+          // registro é gravado assim que ela confirma.
+          tx.on('complete', () => this.logDeletions(created));
+        }
+        keys.push(deletionKey(name, String(id)));
+      });
+    }
+  }
+
+  private deletedKeys = new WeakMap<object, string[]>();
+  private pendingDeletionLogs = new Set<Promise<unknown>>();
+
+  private logDeletions(keys: string[]) {
+    const deletedAt = Date.now();
+    const write: Promise<unknown> = Promise.resolve(
+      Dexie.ignoreTransaction(() => this.deletions.bulkPut(keys.map(key => ({ key, deletedAt }))))
+    )
+      .catch(err => console.error('Falha ao registrar exclusões:', err))
+      .finally(() => this.pendingDeletionLogs.delete(write));
+    this.pendingDeletionLogs.add(write);
+  }
+
+  /** Aguarda os registros de exclusão em andamento. Chame antes de ler `deletions`. */
+  async flushDeletionLogs() {
+    await Promise.all(this.pendingDeletionLogs);
   }
 }
 
@@ -350,7 +410,8 @@ export async function seedCefrReadings() {
   // Sequeia leituras padrão CEFR sem limpar leituras customizadas do usuário
   for (const reading of cefrReadingsSeedData) {
     const existing = await db.texts.get(reading.id);
-    if (!existing) {
+    const deletedByUser = await db.deletions.get(deletionKey('texts', reading.id));
+    if (!existing && !deletedByUser) {
       await db.texts.put({
         ...reading,
         type: 'reading',
@@ -373,7 +434,7 @@ export async function createA1VocabularyDeck() {
     });
   }
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = todayLocalStr();
   const a1Cards = [
     { front: 'Hello / Hi', back: 'Olá / Oi', context: 'Hello! My name is John.' },
     { front: 'Good morning', back: 'Bom dia', context: 'Good morning, family!' },
@@ -439,6 +500,12 @@ export async function createA1VocabularyDeck() {
   }
 }
 
+/**
+ * Conteúdo semeado "perde" de qualquer versão sincronizada. Com a data atual, os cards zerados
+ * de um aparelho novo pareceriam mais recentes e apagariam o progresso guardado na nuvem.
+ */
+const SEED_UPDATED_AT = 0;
+
 // --- FUNÇÕES AUXILIARES DE INICIALIZAÇÃO DE DADOS MOCK ---
 // Útil para o primeiro carregamento, dando uma boa experiência ao usuário
 export async function seedInitialData() {
@@ -448,7 +515,8 @@ export async function seedInitialData() {
   if (deckCount > 0) return; // Se já existirem dados, não faz o seed de decks
 
   const defaultDeckId = 'essential-phrasal-verbs';
-  const todayStr = new Date().toISOString().split('T')[0];
+  if (await db.deletions.get(deletionKey('decks', defaultDeckId))) return; // O usuário já o apagou
+  const todayStr = todayLocalStr();
 
   // 1. Criar Deck Padrão
   await db.decks.add({
@@ -456,7 +524,7 @@ export async function seedInitialData() {
     name: '📚 Essential Phrasal Verbs',
     description: 'Os phrasal verbs mais comuns do inglês com contexto real e prático.',
     createdAt: Date.now(),
-    updatedAt: Date.now()
+    updatedAt: SEED_UPDATED_AT
   });
 
   // 2. Criar Cards Iniciais (com dueDate configurado para hoje)
@@ -473,7 +541,7 @@ export async function seedInitialData() {
       lapses: 0,
       dueDate: todayStr,
       createdAt: Date.now(),
-      updatedAt: Date.now()
+      updatedAt: SEED_UPDATED_AT
     },
     {
       id: 'card-2',
@@ -487,7 +555,7 @@ export async function seedInitialData() {
       lapses: 0,
       dueDate: todayStr,
       createdAt: Date.now(),
-      updatedAt: Date.now()
+      updatedAt: SEED_UPDATED_AT
     },
     {
       id: 'card-3',
@@ -501,7 +569,7 @@ export async function seedInitialData() {
       lapses: 0,
       dueDate: todayStr,
       createdAt: Date.now(),
-      updatedAt: Date.now()
+      updatedAt: SEED_UPDATED_AT
     },
     {
       id: 'card-4',
@@ -515,7 +583,7 @@ export async function seedInitialData() {
       lapses: 0,
       dueDate: todayStr,
       createdAt: Date.now(),
-      updatedAt: Date.now()
+      updatedAt: SEED_UPDATED_AT
     }
   ];
 
@@ -568,30 +636,16 @@ export const defaultPreset: DeckPreset = {
   lapseMultiplier: 0.00
 };
 
+/** Cria o preset padrão se ele não existir. Nunca altera um existente: os ajustes são do usuário. */
 export async function ensureDefaultPreset() {
-  const count = await db.presets.count();
-  if (count === 0) {
-    await db.presets.add(defaultPreset);
-    console.log('Preset padrão criado com sucesso.');
-  } else {
-    // Atualizar o preset padrão existente no banco para refletir as novas configurações padrão de testes do usuário
-    const existing = await db.presets.get(DEFAULT_PRESET_ID);
-    if (existing) {
-      await db.presets.update(DEFAULT_PRESET_ID, {
-        newCardsPerDay: defaultPreset.newCardsPerDay,
-        maxReviewsPerDay: defaultPreset.maxReviewsPerDay,
-        lapseMultiplier: defaultPreset.lapseMultiplier,
-        answerAction: defaultPreset.answerAction
-      });
-      console.log('Preset padrão existente atualizado com as novas opções.');
-    }
-  }
+  if (await db.presets.get(DEFAULT_PRESET_ID)) return;
+  await db.presets.add(defaultPreset);
 }
 
 export async function createTestDeck(): Promise<string> {
   const deckId = 'test-deck-apkg-export-' + Date.now();
-  const todayStr = new Date().toISOString().split('T')[0];
-  const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+  const todayStr = todayLocalStr();
+  const yesterdayStr = toLocalDateStr(new Date(Date.now() - 86400000));
 
   // Limpar dados de testes antigos para evitar erros de chaves duplicadas (ConstraintError)
   const oldNotes = ['n-test-1', 'n-test-2', 'n-test-3', 'n-test-4', 'n-test-5', 'n-test-6', 'n-test-7', 'n-test-8', 'n-test-9', 'n-test-10'];

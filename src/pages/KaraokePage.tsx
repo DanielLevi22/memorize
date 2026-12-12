@@ -13,12 +13,15 @@ import { Card as ShadcnCard } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import { diffWords, type DiffWord, getLevenshteinDistance } from '../utils/srs';
-import { pronunciationSimilarity } from '../utils/phoneticScoring';
+import { findMissedWords, pronunciationSimilarity } from '../utils/phoneticScoring';
+import { markSpeakingPractice } from '../utils/todayPlan';
+import { SaveErrorsButton } from '../components/SaveErrorsButton';
+import { computeWordHighlights } from '../utils/karaokeHighlight';
 import { separateVocalsCloud } from '../utils/vocalSeparationCloud';
 import { decodeAudioFile, adjustTimestampsSafeguard, bufferToMono16kWav, resampleToMono16k } from '../utils/audioChunker';
 import { translateWithMyMemory } from '../utils/readingProcessor';
 import { useAI } from '../services/ai/AIContext';
-import { searchLyrics, parseLrcToLines, parsePlainLyricsToLines, type LyricsSearchResult } from '../utils/lyricsProvider';
+import { searchLyrics, parseLrcToLines, parsePlainLyricsToLines, formatLrc, type LyricsSearchResult } from '../utils/lyricsProvider';
 
 const cleanString = (str: string) => {
   if (!str) return '';
@@ -109,7 +112,7 @@ interface FeedbackBalloon {
 interface KaraokePageProps {
   initialTrackId: string | null;
   onClearTrack: () => void;
-  setActiveTab: (tab: 'dashboard' | 'stats' | 'cards' | 'profile' | 'settings' | 'history' | 'reading' | 'guide' | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke') => void;
+  setActiveTab: (tab: 'dashboard' | 'stats' | 'cards' | 'profile' | 'settings' | 'history' | 'reading' | 'guide' | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke' | 'library') => void;
   isFullscreenMode?: boolean;
   setIsFullscreenMode?: (fs: boolean) => void;
 }
@@ -121,7 +124,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
   isFullscreenMode = false,
   setIsFullscreenMode = () => {}
 }) => {
-  const { aiService, aiProvider, setAiProvider } = useAI();
+  const { aiService, aiProvider, setAiProvider, geminiModel } = useAI();
 
   // DB States
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -241,6 +244,8 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
   // Notas definitivas por linha (somente resultados finais do reconhecedor) — alimentam a média
   const [lineScores, setLineScores] = useState<Record<number, number>>({});
   const lineScoresRef = useRef<Record<number, number>>({});
+  // Palavras erradas na melhor tentativa de cada linha, para virarem cards
+  const [missedWordsByLine, setMissedWordsByLine] = useState<Record<number, { words: string[]; context: string }>>({});
   // Melhor nota observada em resultados interinos — usada apenas como fallback do balão,
   // nunca na média, porque um trecho parcial pode casar por acaso e inflar a pontuação.
   const provisionalScoresRef = useRef<Record<number, number>>({});
@@ -346,6 +351,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
    * índices já constam em `triggeredBalloonsRef`, e a média continua presa à primeira tentativa.
    */
   const resetPronunciationSession = () => {
+    setMissedWordsByLine({});
     triggeredBalloonsRef.current = new Set();
     provisionalScoresRef.current = {};
     prevActiveLineIdxRef.current = -1;
@@ -1196,6 +1202,10 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
 
   const handlePlayTrack = (track: AudioTrack) => {
     cleanupAudio();
+    if (!track.audioFile.size) {
+      toast.error('O áudio desta faixa ainda não foi baixado. Sincronize com o Google Drive.');
+      return;
+    }
     try {
       const useInstrumental = isIaInstrumentalActive && track.instrumentalFile;
       const fileToPlay = useInstrumental && track.instrumentalFile ? track.instrumentalFile : track.audioFile;
@@ -1363,6 +1373,13 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
               provisionalScoresRef.current[currentIdx] = roundedSimilarity;
             }
           } else {
+            markSpeakingPractice();
+            const isBestAttempt = roundedSimilarity >= (lineScoresRef.current[currentIdx] ?? 0);
+            if (isBestAttempt) {
+              const words = findMissedWords(spokenWords, expectedWords);
+              setMissedWordsByLine(prev => ({ ...prev, [currentIdx]: { words, context: expectedText } }));
+            }
+
             // Só resultados finais viram nota oficial da linha (mantendo o melhor da janela)
             setLineScores(prev => {
               const currentScore = prev[currentIdx] || 0;
@@ -1629,7 +1646,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
   const handleToggleReadingVisibility = async () => {
     if (!activeTrack) return;
     
-    let textId = activeTrack.textId;
+    const textId = activeTrack.textId;
     let isVisible = false;
 
     if (textId) {
@@ -2135,7 +2152,7 @@ Não adicione markdown fora do bloco JSON.
 
     // A chave vai no cabeçalho, não na query string: query params vazam em logs de
     // servidor, histórico e cabeçalho Referer.
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`;
     const response = await fetchWithRetry(url, {
       method: 'POST',
       headers: {
@@ -2697,7 +2714,7 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
     reader.onload = (event) => {
       const content = event.target?.result as string;
       try {
-        const lines = parseLRC(content);
+        const lines = parseLrcToLines(content, audioRef.current?.duration);
         if (lines.length === 0) {
           toast.error('Nenhuma linha de letra encontrada no arquivo LRC.');
           return;
@@ -2720,7 +2737,7 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
       toast.error('Não há letras para exportar.');
       return;
     }
-    const lrcContent = formatLRC(tempLines, activeTrack?.title || 'audio');
+    const lrcContent = formatLrc(tempLines, activeTrack?.title || 'audio');
     const blob = new Blob([lrcContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -2731,48 +2748,8 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
     toast.success('Letras exportadas como arquivo LRC com sucesso!');
   };
 
-  const parseLRC = (lrcText: string): TranscriptionLine[] => {
-    const lines = lrcText.split('\n');
-    const result: TranscriptionLine[] = [];
-    const timeRegex = /\[(\d+):(\d+(?:\.\d+)?)\]/;
-
-    for (let line of lines) {
-      line = line.trim();
-      const match = timeRegex.exec(line);
-      if (match) {
-        const min = parseInt(match[1]);
-        const sec = parseFloat(match[2]);
-        const time = min * 60 + sec;
-        const text = line.replace(timeRegex, '').trim();
-        result.push({
-          id: crypto.randomUUID(),
-          text,
-          startTime: time
-        });
-      }
-    }
-
-    for (let i = 0; i < result.length; i++) {
-      if (i + 1 < result.length) {
-        result[i].endTime = result[i + 1].startTime;
-      } else if (audioRef.current) {
-        result[i].endTime = audioRef.current.duration;
-      }
-    }
-
-    return result;
-  };
-
-  const formatLRC = (lines: TranscriptionLine[], title: string): string => {
-    let output = `[ti:${title}]\n`;
-    for (const line of lines) {
-      const min = Math.floor(line.startTime / 60);
-      const sec = (line.startTime % 60).toFixed(2);
-      const timeStr = `[${String(min).padStart(2, '0')}:${sec.padStart(5, '0')}]`;
-      output += `${timeStr} ${line.text}\n`;
-    }
-    return output;
-  };
+  // parseLRC/formatLRC inline foram substituídos por parseLrcToLines/formatLrc
+  // (utils/lyricsProvider.ts), que cobrem múltiplas marcações, offset e metadados, com testes.
 
   // Hotkey listener for manual sync (Space/Enter to stamp, Backspace to undo)
   useEffect(() => {
@@ -2802,84 +2779,12 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
   const renderHighlightedText = (text: string, startTime: number, endTime: number, words?: WordTiming[]) => {
     const durationOfLine = endTime - startTime;
     if (durationOfLine <= 0) return <span>{text}</span>;
-    const progressOfLine = progress - startTime;
-    const ratio = Math.min(Math.max(progressOfLine / durationOfLine, 0), 1);
 
-    // Divide o texto em tokens de palavras e espaços em branco
-    const tokens = text.split(/(\s+)/);
-    const wordTokens = tokens.filter(t => !/^\s+$/.test(t) && t.length > 0);
-    
-    if (wordTokens.length === 0) {
+    // Toda a lógica de sincronia vive em computeWordHighlights (pura e testada); aqui fica só o JSX
+    const renderedTokens = computeWordHighlights(text, startTime, endTime, progress, words);
+
+    if (renderedTokens.length === 0) {
       return <span>{text}</span>;
-    }
-
-    // Caminho preferido: tempos reais medidos no áudio, palavra a palavra.
-    // Só é usado se a contagem bate com o texto exibido — o usuário pode ter editado a
-    // letra depois da transcrição, e aí os tempos salvos não correspondem mais às palavras.
-    const hasUsableWordTimings = !!words && words.length === wordTokens.length;
-
-    const wordTimeRanges = hasUsableWordTimings
-      ? wordTokens.map((w, idx) => ({
-          word: w,
-          startTimeOfWord: words![idx].startTime,
-          endTimeOfWord: words![idx].endTime
-        }))
-      : (() => {
-          // Fallback: distribui a duração da linha proporcional à contagem de caracteres.
-          // Assume ritmo uniforme, o que erra em canto — mas é o melhor possível sem tempos reais.
-          const totalWordChars = wordTokens.reduce((sum, w) => sum + w.length, 0);
-          let currentWordCharCount = 0;
-          return wordTokens.map(w => {
-            const startRatio = currentWordCharCount / totalWordChars;
-            currentWordCharCount += w.length;
-            const endRatio = currentWordCharCount / totalWordChars;
-            return {
-              word: w,
-              startTimeOfWord: startTime + startRatio * durationOfLine,
-              endTimeOfWord: startTime + endRatio * durationOfLine
-            };
-          });
-        })();
-
-    const renderedTokens: { text: string; highlight: 'full' | 'none' | 'partial'; highlightLength?: number }[] = [];
-    let wordIndex = 0;
-    let charIndex = 0;
-
-    for (let i = 0; i < tokens.length; i++) {
-      const token = tokens[i];
-      const isWhitespace = /^\s+$/.test(token) || token.length === 0;
-
-      if (isWhitespace) {
-        const tokenRatio = charIndex / text.length;
-        charIndex += token.length;
-        if (ratio >= tokenRatio) {
-          renderedTokens.push({ text: token, highlight: 'full' });
-        } else {
-          renderedTokens.push({ text: token, highlight: 'none' });
-        }
-      } else {
-        const range = wordTimeRanges[wordIndex];
-        wordIndex++;
-        charIndex += token.length;
-
-        if (progress >= range.endTimeOfWord) {
-          renderedTokens.push({ text: token, highlight: 'full' });
-        } else if (progress <= range.startTimeOfWord) {
-          renderedTokens.push({ text: token, highlight: 'none' });
-        } else {
-          // Palavra atual ativa (parcialmente percorrida)
-          const wordDuration = range.endTimeOfWord - range.startTimeOfWord;
-          const wordProgress = progress - range.startTimeOfWord;
-          const wordRatio = Math.min(Math.max(wordProgress / wordDuration, 0), 1);
-          const highlightLength = Math.floor(token.length * wordRatio);
-
-          renderedTokens.push({
-            text: token,
-            highlight: 'partial',
-            highlightLength
-          });
-        }
-      }
     }
 
     return (
@@ -3111,7 +3016,7 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
                     disabled={isTranscribingAi}
                     className="w-full bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer"
                   >
-                    <option value="gemini">IA Gemini 2.5 Flash (API)</option>
+                    <option value="gemini">IA Gemini (API)</option>
                     <option value="openai">OpenAI Whisper (API)</option>
                     <option value="groq">Groq Whisper (API - Veloz)</option>
                     <option value="local">Whisper Local (No Navegador - 100% Grátis)</option>
@@ -3168,7 +3073,7 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
                     onChange={(e) => setAiProvider(e.target.value as 'gemini' | 'ollama')}
                     className="w-full bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer"
                   >
-                    <option value="gemini">Gemini Flash (Nuvem)</option>
+                    <option value="gemini">Gemini (Nuvem)</option>
                     <option value="ollama">Ollama (Local / Auto)</option>
                   </select>
                 </div>
@@ -4262,6 +4167,15 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
                       Dê play na música para iniciar a verificação da pronúncia.
                     </p>
                   )}
+
+                  {missedWordItems.length > 0 && (
+                    <SaveErrorsButton
+                      source="karaoke"
+                      label={`Salvar ${missedWordItems.length} palavra(s) para revisar`}
+                      items={missedWordItems}
+                      className="relative z-10"
+                    />
+                  )}
                 </div>
               )}
 
@@ -4272,6 +4186,10 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
       </div>
     );
   };
+
+  const missedWordItems = Object.values(missedWordsByLine)
+    .flatMap(({ words, context }) => words.map(word => ({ front: word, context })))
+    .filter((item, index, all) => all.findIndex(other => other.front === item.front) === index);
 
   const getProviderModalDetails = () => {
     switch (transcriptionProvider) {

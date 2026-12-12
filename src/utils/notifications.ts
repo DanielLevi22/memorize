@@ -1,3 +1,4 @@
+import { todayLocalStr } from './localDate';
 /**
  * notifications.ts
  * Utilitário para permissão, agendamento e disparo de notificações Web Push locais.
@@ -69,7 +70,7 @@ export async function checkAndNotify(dueCount: number): Promise<void> {
   }
 
   // Verifica se já notificou hoje
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayLocalStr();
   const lastDate = localStorage.getItem(NOTIF_LAST_KEY);
   if (lastDate === today) return;
 

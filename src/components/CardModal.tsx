@@ -14,6 +14,7 @@ import { classifyLocal } from '../utils/cefrClassifier';
 interface CardModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Devolve false quando a nota não foi salva (ex.: frase repetida no baralho). */
   onSave: (
     type: 'basic' | 'reversed' | 'optional_reversed' | 'typing' | 'cloze' | 'listening',
     fields: string[],
@@ -21,7 +22,7 @@ interface CardModalProps {
     audioBlob: Blob | null,
     tags: string[],
     explanation?: string
-  ) => void;
+  ) => Promise<boolean>;
   cardToEdit?: Card | null;
   deckName: string;
 }
@@ -83,12 +84,13 @@ export const CardModal: React.FC<CardModalProps> = ({
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingIntervalRef = useRef<number | null>(null);
 
+  const [isSaving, setIsSaving] = useState(false);
   const [isGeneratingTts, setIsGeneratingTts] = useState(false);
 
   useEffect(() => {
     const loadNoteData = async () => {
       if (cardToEdit && isOpen) {
-        const note = await db.notes.get(cardToEdit.noteId);
+        const note = cardToEdit.noteId ? await db.notes.get(cardToEdit.noteId) : undefined;
         if (note) {
           setNoteType(note.type);
           const f = [...note.fields];
@@ -429,8 +431,18 @@ export const CardModal: React.FC<CardModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Frente e verso crescem com a frase; Enter continua salvando (Shift+Enter quebra a linha)
+  const submitOnEnter = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      // Via botão para respeitar o estado desabilitado (gravando, gerando áudio...)
+      e.currentTarget.form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!fields[0].trim() || (noteType !== 'cloze' && !fields[1].trim())) return;
     
     if (audioRef.current) {
@@ -438,7 +450,7 @@ export const CardModal: React.FC<CardModalProps> = ({
       audioRef.current = null;
     }
     
-    let allTags = [...tagList];
+    const allTags = [...tagList];
     if (tagInput.trim()) {
       const pending = tagInput.trim().replace(/,/g, '').toLowerCase();
       if (pending && !allTags.includes(pending)) {
@@ -450,13 +462,37 @@ export const CardModal: React.FC<CardModalProps> = ({
       .map(t => t.trim().toLowerCase())
       .filter(t => t.length > 0);
 
-    onSave(noteType, fields, context.trim(), audioBlob, cleanTags, explanation.trim());
-    onClose();
+    setIsSaving(true);
+    try {
+      const saved = await onSave(noteType, fields, context.trim(), audioBlob, cleanTags, explanation.trim());
+      if (!saved) return;
+
+      if (cardToEdit) {
+        onClose();
+        return;
+      }
+
+      // Ao criar, o modal continua aberto para a próxima frase, mantendo tipo e etiquetas
+      toast.success('Cartão adicionado!');
+      setFields(['', '', '']);
+      setContext('');
+      setExplanation('');
+      removeAudio();
+      setTagList(cleanTags);
+      setTagInput('');
+      setAvailableTags(prev => Array.from(new Set([...prev, ...cleanTags])).sort());
+      document.getElementById('card-front')?.focus();
+    } catch (err) {
+      console.error('Erro ao salvar a nota:', err);
+      toast.error('Não foi possível salvar o cartão. Tente novamente.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="bg-card/95 backdrop-blur-xl border-border/50 text-foreground max-w-xs sm:max-w-lg rounded-2xl shadow-2xl shadow-primary/5 p-6 overflow-hidden">
+      <DialogContent className="bg-card/95 backdrop-blur-xl border-border/50 text-foreground max-w-xs sm:max-w-lg rounded-2xl shadow-2xl shadow-primary/5 p-6">
         <DialogHeader className="mb-2">
           <div className="flex flex-col gap-2 items-start">
             <span className="text-[10px] bg-primary/10 text-primary px-2.5 py-1 rounded-full font-bold uppercase tracking-wider">
@@ -514,10 +550,11 @@ export const CardModal: React.FC<CardModalProps> = ({
                   autoFocus
                 />
               ) : (
-                <Input
+                <Textarea
                   id="card-front"
-                  type="text"
-                  className="bg-muted/30 border-transparent hover:border-border text-foreground focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary flex-1 transition-all duration-200 rounded-xl h-10"
+                  rows={1}
+                  onKeyDown={submitOnEnter}
+                  className="bg-muted/30 border-transparent hover:border-border text-foreground focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary flex-1 transition-all duration-200 rounded-xl min-h-10 max-h-40 resize-none"
                   placeholder="Ex: Get over"
                   value={fields[0]}
                   onChange={(e) => setFields([e.target.value, fields[1], fields[2]])}
@@ -589,10 +626,11 @@ export const CardModal: React.FC<CardModalProps> = ({
                   onChange={(e) => setFields([fields[0], e.target.value, fields[2]])}
                 />
               ) : (
-                <Input
+                <Textarea
                   id="card-back"
-                  type="text"
-                  className="bg-muted/30 border-transparent hover:border-border text-foreground focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary flex-1 transition-all duration-200 rounded-xl h-10"
+                  rows={1}
+                  onKeyDown={submitOnEnter}
+                  className="bg-muted/30 border-transparent hover:border-border text-foreground focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary flex-1 transition-all duration-200 rounded-xl min-h-10 max-h-40 resize-none"
                   placeholder="Ex: Superar / Recuperar-se"
                   value={fields[1]}
                   onChange={(e) => setFields([fields[0], e.target.value, fields[2]])}
@@ -646,7 +684,7 @@ export const CardModal: React.FC<CardModalProps> = ({
             <div className="flex gap-1.5 items-start">
               <Textarea
                 id="card-context"
-                className="bg-muted/30 border-transparent hover:border-border text-foreground focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary min-h-[80px] flex-1 transition-all duration-200 rounded-xl"
+                className="bg-muted/30 border-transparent hover:border-border text-foreground focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary min-h-[80px] max-h-60 flex-1 transition-all duration-200 rounded-xl"
                 placeholder="Ex: It took her a long time to get over her illness."
                 value={context}
                 onChange={(e) => setContext(e.target.value)}
@@ -680,7 +718,7 @@ export const CardModal: React.FC<CardModalProps> = ({
             </label>
             <Textarea
               id="card-explanation"
-              className="bg-muted/30 border-transparent hover:border-border text-foreground focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary min-h-[80px] w-full transition-all duration-200 rounded-xl"
+              className="bg-muted/30 border-transparent hover:border-border text-foreground focus-visible:bg-background focus-visible:ring-primary/20 focus-visible:border-primary min-h-[80px] max-h-60 w-full transition-all duration-200 rounded-xl"
               placeholder="Ex: Notas explicativas, gramática ou vocabulário que aparecerão ao clicar em 'Ver Explicação/Dica' no verso."
               value={explanation}
               onChange={(e) => setExplanation(e.target.value)}
@@ -896,19 +934,19 @@ export const CardModal: React.FC<CardModalProps> = ({
             )}
           </div>
 
-          <DialogFooter className="flex flex-row gap-2 mt-2 sm:justify-end">
+          <DialogFooter className="sticky -bottom-6 z-10 -mx-6 -mb-6 bg-card px-6 flex flex-row gap-2 mt-2 sm:justify-end">
             <Button 
               type="button" 
               variant="outline" 
               className="rounded-xl px-5 transition-all duration-200 active:scale-95 border-border bg-muted/30 hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
               onClick={onClose}
             >
-              Cancelar
+              {cardToEdit ? 'Cancelar' : 'Fechar'}
             </Button>
             <Button 
               type="submit" 
               className="rounded-xl px-6 font-bold shadow-md shadow-primary/20 transition-all duration-200 active:scale-95 flex-1 sm:flex-initial bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer disabled:opacity-50"
-              disabled={!fields[0].trim() || (noteType !== 'cloze' && !fields[1].trim()) || isRecording || isListeningFront || isListeningBack || isListeningContext || isGeneratingTts}
+              disabled={isSaving || !fields[0].trim() || (noteType !== 'cloze' && !fields[1].trim()) || isRecording || isListeningFront || isListeningBack || isListeningContext || isGeneratingTts}
             >
               {cardToEdit ? 'Salvar Alterações' : 'Criar Cartão'}
             </Button>

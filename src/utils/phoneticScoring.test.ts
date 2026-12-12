@@ -3,7 +3,8 @@ import {
   toPhoneticKey,
   phoneticWordDistance,
   pronunciationSimilarity,
-  classifyWordAccuracy
+  classifyWordAccuracy,
+  findMissedWords
 } from './phoneticScoring';
 
 describe('toPhoneticKey', () => {
@@ -123,5 +124,11 @@ describe('classifyWordAccuracy', () => {
 
   it('marca palavra errada', () => {
     expect(classifyWordAccuracy('elephant', 'think')).toBe('incorrect');
+  });
+});
+
+describe('findMissedWords', () => {
+  it('lista o que faltou ou foi dito errado, sem repetir', () => {
+    expect(findMissedWords(['i', 'sink', 'so'], ['i', 'think', 'think', 'so', 'really'])).toEqual(['think', 'really']);
   });
 });

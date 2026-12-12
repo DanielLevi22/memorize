@@ -6,6 +6,8 @@ import { Progress } from '../components/ui/progress';
 import { db, createA1VocabularyDeck } from '../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { CefrExam, CefrExamAttempt, Card as AppCard } from '../types';
+import { buildGeneratedExam } from '../utils/cefrExamGenerator';
+import { getLevelContentProgress, type CefrLevel } from '../utils/cefrLevelContent';
 
 interface ExamsPageProps {
   cards: AppCard[] | undefined;
@@ -108,6 +110,35 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
     };
     loadExam();
   }, [selectedDetailLevel]);
+
+  /**
+   * Inicia o exame gerando uma prova a partir do vocabulário e das leituras do próprio aluno
+   * para o nível selecionado. Sem material suficiente, `buildGeneratedExam` devolve o seed
+   * fixo intacto. A semente aleatória garante uma prova diferente a cada tentativa.
+   */
+  const handleStartExam = () => {
+    if (!selectedExam) return;
+
+    const levelCards = (cards || [])
+      .filter(c => c.cefrLevel === selectedDetailLevel)
+      .map(c => ({ front: c.front, back: c.back, context: c.context }));
+
+    const levelLines = (levelReadings || [])
+      .flatMap(t => t.lines || [])
+      .map(l => ({ original: l.original, translated: l.translated }));
+
+    const exam = buildGeneratedExam(selectedExam, levelCards, levelLines, {
+      seed: Date.now() % 2147483647
+    });
+
+    onStartExam(exam);
+  };
+
+  // Progresso de leitura do nível selecionado (textos estudados rumo à meta do nível)
+  const levelContentProgress = getLevelContentProgress(
+    levelReadings || [],
+    selectedDetailLevel as CefrLevel
+  );
 
   const selectedLevelDetails = levelDetailsData[selectedDetailLevel as keyof typeof levelDetailsData];
   const activeLevelLearned = cefrCounts[selectedDetailLevel] || 0;
@@ -230,9 +261,12 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                   {selectedLevelDetails.name} • {levelDetailsData[selectedDetailLevel as keyof typeof levelDetailsData].title}
                 </h4>
               </div>
-              <div className="text-right shrink-0">
+              <div className="text-right shrink-0 space-y-1.5">
                 <span className="text-xs font-black text-foreground bg-muted border border-border px-3 py-1 rounded-xl shadow-sm block">
                   {activeLevelLearned} / {selectedLevelDetails.vocabGoal} <span className="text-muted-foreground font-semibold">cards</span>
+                </span>
+                <span className="text-xs font-black text-foreground bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-xl shadow-sm block">
+                  {levelContentProgress.studied} / {levelContentProgress.target} <span className="text-muted-foreground font-semibold">textos</span>
                 </span>
               </div>
             </div>
@@ -383,9 +417,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (selectedExam) onStartExam(selectedExam);
-                          }}
+                          onClick={handleStartExam}
                           className="text-[8px] text-primary hover:text-primary/80 font-black uppercase tracking-wider underline cursor-pointer"
                         >
                           Ignorar Requisitos (Dev Mode)
@@ -394,9 +426,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                     )}
                     <Button
                       size="sm"
-                      onClick={() => {
-                        if (selectedExam) onStartExam(selectedExam);
-                      }}
+                      onClick={handleStartExam}
                       disabled={isExamDisabled}
                       className={`h-10 text-xs font-black rounded-xl px-5 flex items-center gap-2 cursor-pointer transition-all ${
                         isSelectedLevelLocked

@@ -119,7 +119,7 @@ export function getDeckStudyableCards(
       groups[name].push(c);
     });
     const sortedNames = Object.keys(groups).sort((a, b) => a.localeCompare(b));
-    let gathered: Card[] = [];
+    const gathered: Card[] = [];
     sortedNames.forEach(name => {
       let groupCards = groups[name];
       if (grouping === 'deckThenRandom') {

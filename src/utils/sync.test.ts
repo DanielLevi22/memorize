@@ -1,282 +1,225 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { performMergeSync } from './sync';
-import { db } from '../db/db';
+import 'fake-indexeddb/auto';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { db, deletionKey, SYNCED_TABLES, seedInitialData } from '../db/db';
+import { exportDatabase, performMergeSync, replaceDatabase, restoreBackup, type ExportPayload } from './sync';
 
-// Mock variables for tables
-let mockDecks: any[] = [];
-let mockCards: any[] = [];
-let mockNotes: any[] = [];
-let mockRevisions: any[] = [];
-let mockPresets: any[] = [];
-let mockReadings: any[] = [];
-let mockReadingSessions: any[] = [];
-let mockReadingCollections: any[] = [];
-let mockChatMessages: any[] = [];
-
-vi.mock('../db/db', () => {
-  const createMockTable = (store: { value: any[] }) => {
-    return {
-      toArray: vi.fn().mockImplementation(async () => store.value),
-      add: vi.fn().mockImplementation(async (item) => {
-        store.value.push(item);
-        return item.id;
-      }),
-      put: vi.fn().mockImplementation(async (item) => {
-        const idx = store.value.findIndex((x) => x.id === item.id);
-        if (idx !== -1) {
-          store.value[idx] = item;
-        } else {
-          store.value.push(item);
-        }
-        return item.id;
-      }),
-      bulkAdd: vi.fn().mockImplementation(async (items) => {
-        store.value.push(...items);
-        return items.map((x: any) => x.id);
-      }),
-    };
-  };
-
-  const decksStore = { value: [] as any[] };
-  const cardsStore = { value: [] as any[] };
-  const notesStore = { value: [] as any[] };
-  const revisionsStore = { value: [] as any[] };
-  const presetsStore = { value: [] as any[] };
-  const textsStore = { value: [] as any[] };
-  const sessionsStore = { value: [] as any[] };
-  const collectionsStore = { value: [] as any[] };
-  const chatStore = { value: [] as any[] };
-
-  return {
-    db: {
-      decks: createMockTable(decksStore),
-      cards: createMockTable(cardsStore),
-      notes: createMockTable(notesStore),
-      revisions: createMockTable(revisionsStore),
-      presets: createMockTable(presetsStore),
-      texts: createMockTable(textsStore),
-      readingSessions: createMockTable(sessionsStore),
-      readingCollections: createMockTable(collectionsStore),
-      chatMessages: createMockTable(chatStore),
-    },
-  };
+const payload = (parts: Partial<ExportPayload> = {}): ExportPayload => ({
+  version: '1.2',
+  exportType: 'full-sync',
+  exportedAt: Date.now(),
+  ...parts
 });
 
-describe('sync: Sincronização e Mesclagem de Banco de Dados', () => {
-  beforeEach(() => {
-    // Resetting inside arrays
-    mockDecks = [];
-    mockCards = [];
-    mockNotes = [];
-    mockRevisions = [];
-    mockPresets = [];
-    mockReadings = [];
-    mockReadingSessions = [];
-    mockReadingCollections = [];
-    mockChatMessages = [];
+const deck = (over = {}) => ({ id: 'd1', name: 'Deck', description: '', createdAt: 100, updatedAt: 100, ...over });
+const card = (over = {}) => ({
+  id: 'c1', deckId: 'd1', front: 'Hi', back: 'Oi', context: '', interval: 0, ease: 2.5, repetitions: 0,
+  lapses: 0, dueDate: '2026-01-01', createdAt: 100, updatedAt: 100, ...over
+});
+const revision = (id: string, timestamp: number) => ({ id, cardId: 'c1', timestamp, rating: 3, ease: 2.5, interval: 4 });
+const track = (over = {}) => ({
+  id: 't1', playlistId: 'p1', title: 'Song', createdAt: 100, updatedAt: 100,
+  audioFile: new Blob(['audio-bytes'], { type: 'audio/mpeg' }), ...over
+});
 
-    // Vitest vi.mock can capture closures, let's redirect mock getters or rewrite stores:
-    // we bypass by just mutating the arrays we returned in the closure
-    // @ts-ignore
-    db.decks.toArray.mockImplementation(async () => mockDecks);
-    // @ts-ignore
-    db.decks.add.mockImplementation(async (item) => { mockDecks.push(item); return item.id; });
-    // @ts-ignore
-    db.decks.put.mockImplementation(async (item) => {
-      const idx = mockDecks.findIndex(x => x.id === item.id);
-      if (idx !== -1) mockDecks[idx] = item;
-      else mockDecks.push(item);
-      return item.id;
-    });
+/** Simula o backup passando pela nuvem: só sobrevive o que é serializável em JSON. */
+const viaCloud = async (): Promise<ExportPayload> => JSON.parse(JSON.stringify(await exportDatabase()));
 
-    // @ts-ignore
-    db.presets.toArray.mockImplementation(async () => mockPresets);
-    // @ts-ignore
-    db.presets.add.mockImplementation(async (item) => { mockPresets.push(item); return item.id; });
-    // @ts-ignore
-    db.presets.put.mockImplementation(async (item) => {
-      const idx = mockPresets.findIndex(x => x.id === item.id);
-      if (idx !== -1) mockPresets[idx] = item;
-      else mockPresets.push(item);
-      return item.id;
-    });
+const resetDevice = async () => {
+  await db.flushDeletionLogs();
+  for (const name of SYNCED_TABLES) await db.table(name).clear();
+  await db.flushDeletionLogs();
+  await db.deletions.clear();
+};
 
-    // @ts-ignore
-    db.readingCollections.toArray.mockImplementation(async () => mockReadingCollections);
-    // @ts-ignore
-    db.readingCollections.add.mockImplementation(async (item) => { mockReadingCollections.push(item); return item.id; });
-    // @ts-ignore
-    db.readingCollections.put.mockImplementation(async (item) => {
-      const idx = mockReadingCollections.findIndex(x => x.id === item.id);
-      if (idx !== -1) mockReadingCollections[idx] = item;
-      else mockReadingCollections.push(item);
-      return item.id;
-    });
+beforeEach(resetDevice);
 
-    // @ts-ignore
-    db.notes.toArray.mockImplementation(async () => mockNotes);
-    // @ts-ignore
-    db.notes.add.mockImplementation(async (item) => { mockNotes.push(item); return item.id; });
-    // @ts-ignore
-    db.notes.put.mockImplementation(async (item) => {
-      const idx = mockNotes.findIndex(x => x.id === item.id);
-      if (idx !== -1) mockNotes[idx] = item;
-      else mockNotes.push(item);
-      return item.id;
-    });
-
-    // @ts-ignore
-    db.cards.toArray.mockImplementation(async () => mockCards);
-    // @ts-ignore
-    db.cards.add.mockImplementation(async (item) => { mockCards.push(item); return item.id; });
-    // @ts-ignore
-    db.cards.put.mockImplementation(async (item) => {
-      const idx = mockCards.findIndex(x => x.id === item.id);
-      if (idx !== -1) mockCards[idx] = item;
-      else mockCards.push(item);
-      return item.id;
-    });
-
-    // @ts-ignore
-    db.texts.toArray.mockImplementation(async () => mockReadings);
-    // @ts-ignore
-    db.texts.add.mockImplementation(async (item) => { mockReadings.push(item); return item.id; });
-    // @ts-ignore
-    db.texts.put.mockImplementation(async (item) => {
-      const idx = mockReadings.findIndex(x => x.id === item.id);
-      if (idx !== -1) mockReadings[idx] = item;
-      else mockReadings.push(item);
-      return item.id;
-    });
-
-    // @ts-ignore
-    db.revisions.toArray.mockImplementation(async () => mockRevisions);
-    // @ts-ignore
-    db.revisions.bulkAdd.mockImplementation(async (items) => { mockRevisions.push(...items); return items.map(x => x.id); });
-
-    // @ts-ignore
-    db.readingSessions.toArray.mockImplementation(async () => mockReadingSessions);
-    // @ts-ignore
-    db.readingSessions.bulkAdd.mockImplementation(async (items) => { mockReadingSessions.push(...items); return items.map(x => x.id); });
-
-    // @ts-ignore
-    db.chatMessages.toArray.mockImplementation(async () => mockChatMessages);
-    // @ts-ignore
-    db.chatMessages.bulkAdd.mockImplementation(async (items) => { mockChatMessages.push(...items); return items.map(x => x.id); });
+describe('mesclagem', () => {
+  it('adiciona um registro remoto que não existe localmente', async () => {
+    await performMergeSync(payload({ decks: [deck({ name: 'Remoto' })] }));
+    expect((await db.decks.get('d1'))?.name).toBe('Remoto');
   });
 
-  it('deve adicionar um registro remoto se ele não existir localmente', async () => {
-    // Local: vazio
-    // Remoto: possui 1 deck
-    const remotePayload = {
-      version: '1.1',
-      exportType: 'full-sync',
-      presets: [],
-      readingCollections: [],
-      decks: [{ id: 'deck-1', name: 'Deck Remoto', createdAt: 100, updatedAt: 100, description: '' }],
-      notes: [],
-      cards: [],
-      readings: [],
-      revisions: [],
-      readingSessions: [],
-      chatMessages: [],
-      exportedAt: Date.now(),
-    };
-
-    await performMergeSync(remotePayload);
-
-    expect(mockDecks.length).toBe(1);
-    expect(mockDecks[0].name).toBe('Deck Remoto');
-    expect(mockDecks[0].id).toBe('deck-1');
+  it('usa a versão remota quando é mais recente', async () => {
+    await db.decks.add(deck({ name: 'Local' }));
+    await performMergeSync(payload({ decks: [deck({ name: 'Remoto', updatedAt: 200 })] }));
+    expect((await db.decks.get('d1'))?.name).toBe('Remoto');
   });
 
-  it('deve sobrescrever um registro local se a versão remota for mais recente (updatedAt maior)', async () => {
-    // Local: possui deck com updatedAt = 100
-    mockDecks = [{ id: 'deck-1', name: 'Deck Local Antigo', createdAt: 100, updatedAt: 100, description: '' }];
-
-    // Remoto: possui deck com o mesmo ID, mas updatedAt = 200
-    const remotePayload = {
-      version: '1.1',
-      exportType: 'full-sync',
-      presets: [],
-      readingCollections: [],
-      decks: [{ id: 'deck-1', name: 'Deck Remoto Atualizado', createdAt: 100, updatedAt: 200, description: '' }],
-      notes: [],
-      cards: [],
-      readings: [],
-      revisions: [],
-      readingSessions: [],
-      chatMessages: [],
-      exportedAt: Date.now(),
-    };
-
-    await performMergeSync(remotePayload);
-
-    expect(mockDecks.length).toBe(1);
-    expect(mockDecks[0].name).toBe('Deck Remoto Atualizado');
-    expect(mockDecks[0].updatedAt).toBe(200);
+  it('mantém a versão local quando é mais recente', async () => {
+    await db.decks.add(deck({ name: 'Local', updatedAt: 300 }));
+    await performMergeSync(payload({ decks: [deck({ name: 'Remoto', updatedAt: 200 })] }));
+    expect((await db.decks.get('d1'))?.name).toBe('Local');
   });
 
-  it('deve manter o registro local se ele for mais recente do que o remoto (updatedAt local maior)', async () => {
-    // Local: possui deck com updatedAt = 300
-    mockDecks = [{ id: 'deck-1', name: 'Deck Local Mais Recente', createdAt: 100, updatedAt: 300, description: '' }];
-
-    // Remoto: possui deck com o mesmo ID, mas updatedAt = 200
-    const remotePayload = {
-      version: '1.1',
-      exportType: 'full-sync',
-      presets: [],
-      readingCollections: [],
-      decks: [{ id: 'deck-1', name: 'Deck Remoto Desatualizado', createdAt: 100, updatedAt: 200, description: '' }],
-      notes: [],
-      cards: [],
-      readings: [],
-      revisions: [],
-      readingSessions: [],
-      chatMessages: [],
-      exportedAt: Date.now(),
-    };
-
-    await performMergeSync(remotePayload);
-
-    expect(mockDecks.length).toBe(1);
-    expect(mockDecks[0].name).toBe('Deck Local Mais Recente');
-    expect(mockDecks[0].updatedAt).toBe(300);
+  it('une históricos sem duplicar', async () => {
+    await db.revisions.bulkAdd([revision('r1', 1000), revision('r2', 1100)]);
+    await performMergeSync(payload({ revisions: [revision('r2', 1100), revision('r3', 1200)] }));
+    expect((await db.revisions.toArray()).map(r => r.id).sort()).toEqual(['r1', 'r2', 'r3']);
   });
 
-  it('deve unir registros de logs históricos (revisions) sem criar duplicatas', async () => {
-    // Local: possui revisões r1 e r2
-    mockRevisions = [
-      { id: 'rev-1', cardId: 'c1', timestamp: 1000, rating: 3, ease: 2.5, interval: 4 },
-      { id: 'rev-2', cardId: 'c2', timestamp: 1100, rating: 2, ease: 2.4, interval: 2 }
-    ];
+  it('aceita backups antigos, que chamavam os textos de `readings`', async () => {
+    await performMergeSync(payload({ readings: [{ id: 'x', title: 'T', lines: [], createdAt: 1, updatedAt: 1 }] }));
+    expect(await db.texts.get('x')).toMatchObject({ type: 'reading', showInReadings: true });
+  });
 
-    // Remoto: possui revisões rev-2 (repetida) e rev-3 (nova)
-    const remotePayload = {
-      version: '1.1',
-      exportType: 'full-sync',
-      presets: [],
-      readingCollections: [],
-      decks: [],
-      notes: [],
-      cards: [],
-      readings: [],
-      revisions: [
-        { id: 'rev-2', cardId: 'c2', timestamp: 1100, rating: 2, ease: 2.4, interval: 2 },
-        { id: 'rev-3', cardId: 'c3', timestamp: 1200, rating: 4, ease: 2.6, interval: 8 }
-      ],
-      readingSessions: [],
-      chatMessages: [],
-      exportedAt: Date.now(),
-    };
+  it('não deixa os cards iniciais de um aparelho novo apagarem o progresso da nuvem', async () => {
+    await seedInitialData();
+    await performMergeSync(payload({
+      cards: [card({ id: 'card-1', deckId: 'essential-phrasal-verbs', interval: 30, updatedAt: 500 })]
+    }));
+    expect((await db.cards.get('card-1'))?.interval).toBe(30);
+  });
+});
 
-    await performMergeSync(remotePayload);
+describe('exclusões', () => {
+  it('um item apagado não volta da nuvem', async () => {
+    await db.decks.add(deck());
+    await db.cards.bulkAdd([card(), card({ id: 'c2' })]);
+    const cloud = await viaCloud();
 
-    // Deve ter adicionado apenas a 'rev-3'
-    expect(mockRevisions.length).toBe(3);
-    const ids = mockRevisions.map(r => r.id);
-    expect(ids).toContain('rev-1');
-    expect(ids).toContain('rev-2');
-    expect(ids).toContain('rev-3');
+    await db.decks.delete('d1');
+    await db.cards.where('deckId').equals('d1').delete();
+    await performMergeSync(cloud);
+
+    expect(await db.decks.count()).toBe(0);
+    expect(await db.cards.count()).toBe(0);
+  });
+
+  it('a exclusão chega ao outro aparelho', async () => {
+    await db.decks.add(deck());
+    await db.decks.delete('d1');
+    const cloud = await viaCloud();
+
+    await resetDevice();
+    await db.decks.add(deck()); // O outro aparelho ainda tem o deck
+    await performMergeSync(cloud);
+
+    expect(await db.decks.count()).toBe(0);
+    expect(await db.deletions.get(deletionKey('decks', 'd1'))).toBeDefined(); // E repassa adiante
+  });
+
+  it('vale também para históricos apagados, como conversas', async () => {
+    await db.chatMessages.add({ id: 'm1', partnerId: 'alice', sender: 'user', text: 'Hi', timestamp: 100 });
+    const cloud = await viaCloud();
+    await db.chatMessages.where('partnerId').equals('alice').delete();
+    await performMergeSync(cloud);
+    expect(await db.chatMessages.count()).toBe(0);
+  });
+
+  it('um item editado depois da exclusão prevalece', async () => {
+    await db.decks.add(deck());
+    await db.decks.delete('d1');
+    await db.flushDeletionLogs();
+    await performMergeSync(payload({ decks: [deck({ name: 'Editado', updatedAt: Date.now() + 1000 })] }));
+    expect((await db.decks.get('d1'))?.name).toBe('Editado');
+  });
+
+  it('registra também o clear() de uma tabela', async () => {
+    await db.decks.add(deck());
+    await db.decks.clear();
+    await db.flushDeletionLogs();
+    expect(await db.deletions.get(deletionKey('decks', 'd1'))).toBeDefined();
+  });
+
+  it('não registra nada quando a transação falha', async () => {
+    await db.decks.add(deck());
+    await db.transaction('rw', db.decks, async () => {
+      await db.decks.delete('d1');
+      throw new Error('falha');
+    }).catch(() => {});
+    await db.flushDeletionLogs();
+    expect(await db.decks.count()).toBe(1);
+    expect(await db.deletions.count()).toBe(0);
+  });
+});
+
+describe('backup completo', () => {
+  it('preserva playlists, tentativas de exame, notas e áudio dos cards', async () => {
+    await db.playlists.add({ id: 'p1', name: 'P', createdAt: 1, updatedAt: 1, coverImage: new Blob(['img'], { type: 'image/png' }) });
+    await db.cefrExamAttempts.add({
+      id: 'a1', examId: 'e', level: 'A1', timestamp: 5, readingScore: 1, listeningScore: 1, writingScore: 1, overallScore: 1, passed: true
+    });
+    await db.cards.add(card({ noteId: 'n1', tags: ['verbo'], cardType: 'reversed', audio: new Blob(['som'], { type: 'audio/ogg' }) }));
+    const cloud = await viaCloud();
+
+    await resetDevice();
+    await performMergeSync(cloud);
+
+    expect(await (await db.playlists.get('p1'))!.coverImage!.text()).toBe('img');
+    expect(await db.cefrExamAttempts.count()).toBe(1);
+    const restored = (await db.cards.get('c1'))!;
+    expect(restored).toMatchObject({ noteId: 'n1', tags: ['verbo'], cardType: 'reversed' });
+    expect(await restored.audio!.text()).toBe('som');
+    expect(restored.audio!.type).toBe('audio/ogg');
+  });
+
+  it('sincroniza a faixa sem o áudio e a marca como pendente de download', async () => {
+    await db.audioTracks.add(track());
+    const cloud = await viaCloud();
+    expect(JSON.stringify(cloud)).not.toContain('Base64');
+
+    await resetDevice();
+    await performMergeSync(cloud);
+
+    const restored = (await db.audioTracks.get('t1'))!;
+    expect(restored.audioFile.size).toBe(0);
+    expect(restored.pendingMedia).toEqual({ audioFile: { size: 11, type: 'audio/mpeg' } });
+    // Reexportar daqui não pode fazer os outros aparelhos esquecerem que o áudio existe
+    expect((await viaCloud()).audioTracks![0].media.audioFile.size).toBe(11);
+  });
+
+  it('mantém o áudio local quando só os dados da faixa mudaram', async () => {
+    await db.audioTracks.add(track());
+    const cloud = await viaCloud();
+    cloud.audioTracks![0].title = 'Novo título';
+    cloud.audioTracks![0].updatedAt = 900;
+    await performMergeSync(cloud);
+
+    const merged = (await db.audioTracks.get('t1'))!;
+    expect(merged.title).toBe('Novo título');
+    expect(await merged.audioFile.text()).toBe('audio-bytes');
+    expect(merged.pendingMedia).toBeUndefined();
+  });
+
+  it('o arquivo de backup pode levar o áudio embutido', async () => {
+    await db.audioTracks.add(track());
+    const file = JSON.parse(JSON.stringify(await exportDatabase({ includeTrackAudio: true })));
+    await resetDevice();
+    await restoreBackup(file);
+    expect(await (await db.audioTracks.get('t1'))!.audioFile.text()).toBe('audio-bytes');
+  });
+});
+
+describe('substituir e restaurar', () => {
+  it('o download substitui de verdade os dados locais', async () => {
+    await db.decks.add(deck({ id: 'so-local' }));
+    await replaceDatabase(payload({ decks: [deck()], cards: [] }));
+    expect((await db.decks.toArray()).map(d => d.id)).toEqual(['d1']);
+    await db.flushDeletionLogs();
+    expect(await db.deletions.count()).toBe(0);
+  });
+
+  it('preserva tabelas que o backup antigo não tinha', async () => {
+    await db.playlists.add({ id: 'p1', name: 'P', createdAt: 1, updatedAt: 1 });
+    await replaceDatabase(payload({ decks: [], cards: [] }));
+    expect(await db.playlists.count()).toBe(1);
+  });
+
+  it('recusa substituir a base por um backup sem decks e cards', async () => {
+    await db.decks.add(deck());
+    await expect(replaceDatabase(payload())).rejects.toThrow();
+    expect(await db.decks.count()).toBe(1);
+  });
+
+  it('um item restaurado de arquivo sobrevive à próxima sincronização', async () => {
+    await db.decks.add(deck());
+    const file = await viaCloud();
+    await db.decks.delete('d1');
+    const cloudWithDeletion = await viaCloud();
+    await new Promise(resolve => setTimeout(resolve, 2));
+
+    await restoreBackup(file);
+    await performMergeSync(cloudWithDeletion);
+    expect(await db.decks.count()).toBe(1);
   });
 });

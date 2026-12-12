@@ -1,4 +1,5 @@
 import type { AIService, AIContentRequest } from '../types';
+import { DEFAULT_GEMINI_MODEL } from '../geminiModels';
 
 export class GeminiProvider implements AIService {
   private apiKey: string;
@@ -6,7 +7,7 @@ export class GeminiProvider implements AIService {
 
   constructor(
     apiKey: string,
-    model: string = 'gemini-2.5-flash'
+    model: string = DEFAULT_GEMINI_MODEL
   ) {
     this.apiKey = apiKey;
     this.model = model;

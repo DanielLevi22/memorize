@@ -103,7 +103,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !isExporting && !open && onClose()}>
-      <DialogContent className="max-w-md bg-card border-border text-foreground rounded-2xl shadow-xl p-5 overflow-hidden">
+      <DialogContent className="max-w-md bg-card border-border text-foreground rounded-2xl shadow-xl p-5">
         <DialogHeader className="pb-3 border-b border-border/50">
           <DialogTitle className="text-md font-extrabold flex items-center gap-2">
             📥 Exportar Baralho
