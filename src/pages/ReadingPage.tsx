@@ -13,14 +13,6 @@ import type { ReadingText, ReadingCollection, Note, Card } from '../types';
 import { toast } from 'sonner';
 import { useAI } from '../services/ai/AIContext';
 
-interface DraftCard {
-  id: string; // Temporary UI id
-  originalLineIdx: number;
-  field0: string; // Frente ou Cloze
-  field1: string; // Verso ou Extra
-  field2: string; // Gatilho Inverso (para optional_reversed)
-  explanation?: string; // Dica gramatical
-}
 import { ReadingImportModal } from '../components/ReadingImportModal';
 import { KeyboardShortcutCheatsheet } from '../components/KeyboardShortcutCheatsheet';
 import { FloatingSelectionLookup } from '../components/FloatingSelectionLookup';
@@ -40,29 +32,8 @@ import { extractTextFromPdf, segmentTextManually, translateWithMyMemory } from '
 import { motion } from 'framer-motion';
 import { getWordLevenshteinDistance, diffWords, type DiffWord, getLevenshteinDistance, diffStrings, type DiffChar } from '../utils/srs';
 import { syncNoteCards } from '../utils/siblings';
-
-const stripHtmlTags = (str: string) => {
-  if (!str) return '';
-  let clean = str.replace(/&nbsp;/g, ' ');
-  clean = clean.replace(/<[^>]*>/g, '');
-  try {
-    const doc = new DOMParser().parseFromString(clean, 'text/html');
-    return doc.documentElement.textContent || clean;
-  } catch (e) {
-    return clean;
-  }
-};
-
-const cleanString = (str: string) => {
-  if (!str) return '';
-  return str
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"']/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-};
+import { cleanString, stripHtmlTags } from '../utils/textClean';
+import type { DraftCard } from '../components/reading/types';
 
 interface ReadingPageProps {
   geminiApiKey: string;
