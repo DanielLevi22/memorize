@@ -13,6 +13,7 @@ interface DecksPageProps {
   setIsImportModalOpen: (open: boolean) => void;
   handleStartStudy: (deckId: string) => void;
   handleOpenAddCardModal: (deckId: string) => void;
+  handleOpenBulkCards: (deck: Deck) => void;
   handleOpenEditDeckModal: (deck: Deck) => void;
   handleOpenDeckOptionsModal: (deck: Deck) => void;
   handleExportDeck: (deckId: string) => void;
@@ -35,6 +36,7 @@ export const DecksPage: React.FC<DecksPageProps> = ({
   setIsImportModalOpen,
   handleStartStudy,
   handleOpenAddCardModal,
+  handleOpenBulkCards,
   handleOpenEditDeckModal,
   handleOpenDeckOptionsModal,
   handleExportDeck,
@@ -208,6 +210,13 @@ export const DecksPage: React.FC<DecksPageProps> = ({
                               onClick={() => { handleOpenAddCardModal(deck.id); setActiveDeckMenuId(null); }}
                             >
                               ➕ Adicionar Cartão
+                            </button>
+                            <button 
+                              type="button"
+                              className="w-full text-left px-4 py-2 hover:bg-muted cursor-pointer flex items-center gap-2.5 transition-colors"
+                              onClick={() => { handleOpenBulkCards(deck); setActiveDeckMenuId(null); }}
+                            >
+                              📋 Adicionar Vários
                             </button>
                             <button 
                               type="button"

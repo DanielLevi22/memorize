@@ -21,6 +21,12 @@ export default defineConfig({
         background_color: '#09090b',
         display: 'standalone',
         start_url: '/',
+        // Recebe textos compartilhados por outros apps (Android, com o app instalado)
+        share_target: {
+          action: '/',
+          method: 'GET',
+          params: { title: 'share_title', text: 'share_text', url: 'share_url' }
+        },
         icons: [
           {
             src: 'pwa-192.png',

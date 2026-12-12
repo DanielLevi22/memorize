@@ -6,11 +6,12 @@ import type { AIService } from '../services/ai/types';
  * Funciona 100% client-side, sem servidor.
  */
 export async function extractTextFromPdf(file: File): Promise<string> {
-  const pdfjsLib = await import('pdfjs-dist');
+  // Versão "legacy": a padrão só roda em navegadores muito recentes
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
   
   // Configurar o worker inline para evitar problemas de CORS/bundling
   pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/build/pdf.worker.min.mjs',
+    'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
     import.meta.url
   ).toString();
 
