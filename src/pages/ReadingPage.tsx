@@ -32,6 +32,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '../components/ui/dialog';
+import { GeminiModelSelect } from '../components/GeminiModelSelect';
 import { extractTextFromPdf, processTextWithAI, segmentTextManually, segmentAndTranslateWithFreeAPI, translateWithMyMemory } from '../utils/readingProcessor';
 import { motion } from 'framer-motion';
 import { getWordLevenshteinDistance, diffWords, type DiffWord, getLevenshteinDistance, diffStrings, type DiffChar } from '../utils/srs';
@@ -3500,9 +3501,20 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
                               disabled={appendBlockIsProcessing}
                               className="bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer w-auto"
                             >
-                              <option value="gemini">Gemini Flash (Nuvem)</option>
+                              <option value="gemini">Gemini (Nuvem)</option>
                               <option value="ollama">Ollama (Local / Llama)</option>
                             </select>
+                          </div>
+                        )}
+                        {appendBlockMode === 'gemini' && aiProvider === 'gemini' && !!geminiApiKey.trim() && (
+                          <div className="pl-7 pr-3 py-1 flex items-center justify-between gap-3 animate-fadeIn">
+                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                              Modelo do Gemini:
+                            </span>
+                            <GeminiModelSelect
+                              disabled={appendBlockIsProcessing}
+                              className="bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer min-w-0 max-w-[60%]"
+                            />
                           </div>
                         )}
                       </div>

@@ -124,7 +124,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
   isFullscreenMode = false,
   setIsFullscreenMode = () => {}
 }) => {
-  const { aiService, aiProvider, setAiProvider } = useAI();
+  const { aiService, aiProvider, setAiProvider, geminiModel } = useAI();
 
   // DB States
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -2152,7 +2152,7 @@ Não adicione markdown fora do bloco JSON.
 
     // A chave vai no cabeçalho, não na query string: query params vazam em logs de
     // servidor, histórico e cabeçalho Referer.
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`;
     const response = await fetchWithRetry(url, {
       method: 'POST',
       headers: {
@@ -3016,7 +3016,7 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
                     disabled={isTranscribingAi}
                     className="w-full bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer"
                   >
-                    <option value="gemini">IA Gemini 2.5 Flash (API)</option>
+                    <option value="gemini">IA Gemini (API)</option>
                     <option value="openai">OpenAI Whisper (API)</option>
                     <option value="groq">Groq Whisper (API - Veloz)</option>
                     <option value="local">Whisper Local (No Navegador - 100% Grátis)</option>
@@ -3073,7 +3073,7 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
                     onChange={(e) => setAiProvider(e.target.value as 'gemini' | 'ollama')}
                     className="w-full bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer"
                   >
-                    <option value="gemini">Gemini Flash (Nuvem)</option>
+                    <option value="gemini">Gemini (Nuvem)</option>
                     <option value="ollama">Ollama (Local / Auto)</option>
                   </select>
                 </div>

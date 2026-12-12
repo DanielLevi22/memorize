@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Deck } from '../types';
+import { useAI } from '../services/ai/AIContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -38,6 +39,7 @@ export const AiGeneratorModal: React.FC<AiGeneratorModalProps> = ({
   onImportCards,
   onNavigateToSettings,
 }) => {
+  const { geminiModel } = useAI();
   const [step, setStep] = useState<'input' | 'generating' | 'preview'>('input');
   const [topic, setTopic] = useState('');
   const [cardCount, setCardCount] = useState(10);
@@ -120,7 +122,7 @@ Gere resultados realistas, focados em conversação cotidiana e gramática prát
 `;
 
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`,
         {
           method: 'POST',
           headers: {

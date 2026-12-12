@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Button } from '../components/ui/button';
 import { Sparkles, MessageSquare, ClipboardList, ArrowRight, Award, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAI } from '../services/ai/AIContext';
 
 interface AiDiagnosticArenaPageProps {
   onClose: () => void;
@@ -12,6 +13,7 @@ export const AiDiagnosticArenaPage: React.FC<AiDiagnosticArenaPageProps> = ({
   onClose,
   geminiApiKey = ''
 }) => {
+  const { geminiModel } = useAI();
   const [currentStep, setCurrentStep] = useState<number>(0); // 0: Instruções, 1: Teste, 2: Resultado
   const [questionCount, setQuestionCount] = useState<number>(0); // 1 a 5
   const [chatMessages, setChatMessages] = useState<{ role: 'ai' | 'user'; text: string }[]>([]);
@@ -127,7 +129,7 @@ Seja direto, empático e focado no aprendizado.`;
   // Método auxiliar para chamar a API
   const queryGeminiDirect = async (promptText: string, apiKey: string): Promise<string> => {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -524,7 +524,7 @@ Ensure the JSON is strictly formatted and contains only these keys. Do not outpu
               onChange={(e) => setAiProvider(e.target.value as 'gemini' | 'ollama')}
               className="bg-background border border-border text-foreground px-3 py-1.5 rounded-xl text-xs font-bold outline-none focus:border-violet-500/50 cursor-pointer w-full sm:w-48"
             >
-              <option value="gemini">Gemini Flash (Nuvem)</option>
+              <option value="gemini">Gemini (Nuvem)</option>
               <option value="ollama">Ollama (Local / Llama)</option>
             </select>
           </div>

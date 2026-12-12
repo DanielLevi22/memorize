@@ -36,6 +36,7 @@ export function MiningInboxPage({
   const { 
     aiProvider, 
     setAiProvider,
+    geminiModel,
     ollamaApiUrl
   } = useAI();
 
@@ -424,7 +425,7 @@ export function MiningInboxPage({
         // PROVEDOR SELECIONADO: GEMINI
         // Faz todo o processo (extração + tradução + explicação) em uma única chamada.
         // =========================================================================
-        const geminiService = new GeminiProvider(geminiApiKey);
+        const geminiService = new GeminiProvider(geminiApiKey, geminiModel);
         let systemPrompt = '';
         let userPrompt = '';
         let images: Array<{ mimeType: string; data: string }> | undefined = undefined;
@@ -513,7 +514,7 @@ export function MiningInboxPage({
         // --- 2. Tradução e Análise (Gemini se disponível, senão API de Tradução Gratuita) ---
         if (geminiApiKey.trim()) {
           try {
-            const geminiService = new GeminiProvider(geminiApiKey);
+            const geminiService = new GeminiProvider(geminiApiKey, geminiModel);
             const geminiSystemPrompt = "Você é um assistente especialista em traduzir e explicar frases em inglês.";
             const geminiUserPrompt = `Analise a seguinte frase em inglês. Traduza-a para o português do Brasil e escreva uma breve explicação gramatical/contextual em português sobre as palavras-chave ou expressões. Mantenha a explicação curta e formatada em tópicos com Markdown (Markdown bullet points). ${themeContext} ATENÇÃO: O campo "explanation" e todas as notas explicativas devem ser escritas INTEGRALMENTE EM PORTUGUÊS. Nunca use inglês para as explicações. Retorne APENAS um objeto JSON válido no seguinte formato: {\n  "translation": "tradução em português",\n  "explanation": "explicação curta da frase/palavras novas em português"\n}. A frase é: "${originalText}"`;
             
@@ -1040,7 +1041,7 @@ export function MiningInboxPage({
               onChange={(e) => setAiProvider(e.target.value as 'gemini' | 'ollama')}
               className="bg-transparent text-xs font-bold text-foreground outline-none border-none cursor-pointer pr-1 focus:text-violet-400"
             >
-              <option value="gemini" className="bg-zinc-950 text-foreground">Gemini Flash (Nuvem)</option>
+              <option value="gemini" className="bg-zinc-950 text-foreground">Gemini (Nuvem)</option>
               <option value="ollama" className="bg-zinc-950 text-foreground">Ollama (Local / Auto)</option>
             </select>
           </div>
