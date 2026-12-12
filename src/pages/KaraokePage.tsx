@@ -13,7 +13,9 @@ import { Card as ShadcnCard } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import { diffWords, type DiffWord, getLevenshteinDistance } from '../utils/srs';
-import { pronunciationSimilarity } from '../utils/phoneticScoring';
+import { findMissedWords, pronunciationSimilarity } from '../utils/phoneticScoring';
+import { markSpeakingPractice } from '../utils/todayPlan';
+import { SaveErrorsButton } from '../components/SaveErrorsButton';
 import { computeWordHighlights } from '../utils/karaokeHighlight';
 import { separateVocalsCloud } from '../utils/vocalSeparationCloud';
 import { decodeAudioFile, adjustTimestampsSafeguard, bufferToMono16kWav, resampleToMono16k } from '../utils/audioChunker';
@@ -242,6 +244,8 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
   // Notas definitivas por linha (somente resultados finais do reconhecedor) — alimentam a média
   const [lineScores, setLineScores] = useState<Record<number, number>>({});
   const lineScoresRef = useRef<Record<number, number>>({});
+  // Palavras erradas na melhor tentativa de cada linha, para virarem cards
+  const [missedWordsByLine, setMissedWordsByLine] = useState<Record<number, { words: string[]; context: string }>>({});
   // Melhor nota observada em resultados interinos — usada apenas como fallback do balão,
   // nunca na média, porque um trecho parcial pode casar por acaso e inflar a pontuação.
   const provisionalScoresRef = useRef<Record<number, number>>({});
@@ -347,6 +351,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
    * índices já constam em `triggeredBalloonsRef`, e a média continua presa à primeira tentativa.
    */
   const resetPronunciationSession = () => {
+    setMissedWordsByLine({});
     triggeredBalloonsRef.current = new Set();
     provisionalScoresRef.current = {};
     prevActiveLineIdxRef.current = -1;
@@ -1197,6 +1202,10 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
 
   const handlePlayTrack = (track: AudioTrack) => {
     cleanupAudio();
+    if (!track.audioFile.size) {
+      toast.error('O áudio desta faixa ainda não foi baixado. Sincronize com o Google Drive.');
+      return;
+    }
     try {
       const useInstrumental = isIaInstrumentalActive && track.instrumentalFile;
       const fileToPlay = useInstrumental && track.instrumentalFile ? track.instrumentalFile : track.audioFile;
@@ -1364,6 +1373,13 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
               provisionalScoresRef.current[currentIdx] = roundedSimilarity;
             }
           } else {
+            markSpeakingPractice();
+            const isBestAttempt = roundedSimilarity >= (lineScoresRef.current[currentIdx] ?? 0);
+            if (isBestAttempt) {
+              const words = findMissedWords(spokenWords, expectedWords);
+              setMissedWordsByLine(prev => ({ ...prev, [currentIdx]: { words, context: expectedText } }));
+            }
+
             // Só resultados finais viram nota oficial da linha (mantendo o melhor da janela)
             setLineScores(prev => {
               const currentScore = prev[currentIdx] || 0;
@@ -1630,7 +1646,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
   const handleToggleReadingVisibility = async () => {
     if (!activeTrack) return;
     
-    let textId = activeTrack.textId;
+    const textId = activeTrack.textId;
     let isVisible = false;
 
     if (textId) {
@@ -4151,6 +4167,15 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
                       Dê play na música para iniciar a verificação da pronúncia.
                     </p>
                   )}
+
+                  {missedWordItems.length > 0 && (
+                    <SaveErrorsButton
+                      source="karaoke"
+                      label={`Salvar ${missedWordItems.length} palavra(s) para revisar`}
+                      items={missedWordItems}
+                      className="relative z-10"
+                    />
+                  )}
                 </div>
               )}
 
@@ -4161,6 +4186,10 @@ ${JSON.stringify({ texts: lines.map(l => l.text) })}
       </div>
     );
   };
+
+  const missedWordItems = Object.values(missedWordsByLine)
+    .flatMap(({ words, context }) => words.map(word => ({ front: word, context })))
+    .filter((item, index, all) => all.findIndex(other => other.front === item.front) === index);
 
   const getProviderModalDetails = () => {
     switch (transcriptionProvider) {

@@ -52,7 +52,7 @@ export const PomodoroWidget: React.FC<PomodoroWidgetProps> = ({ isOpen, onClose 
         osc.stop(time + 0.1);
       };
 
-      let startTime = ctx.currentTime;
+      const startTime = ctx.currentTime;
       for (let i = 0; i < 3; i++) { // 3 blocos
         for (let j = 0; j < 4; j++) { // 4 bipes por bloco
           playBeep(startTime + (i * 0.8) + (j * 0.12));

@@ -1,16 +1,11 @@
-import { useState, useEffect } from 'react';
+import { todayLocalStr } from './utils/localDate';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { 
-  Flame, Plus, Sparkles, Menu, User, Layers,
-  Search, Settings, Sun, Moon,
-  ChevronLeft, LayoutDashboard, TrendingUp, ClipboardList,
-  BookOpen, Info, MessageSquare, Timer, RefreshCw, Cloud, Headphones,
-  Lock, Key, Eye, EyeOff, Mic, Bot, GraduationCap
-} from 'lucide-react';
+import { Flame, Plus, Sparkles, Menu, Search, Sun, Moon, ChevronLeft, Timer, RefreshCw, Cloud, Lock, Key, Eye, EyeOff } from 'lucide-react';
 
 // Banco de Dados e Types
 import { db, seedInitialData, ensureDefaultPreset, defaultPreset, miningDb } from './db/db';
-import type { Deck, Card, Note, DeckPreset, CefrExam } from './types';
+import type { AppTab, Deck, Card, Note, DeckPreset, CefrExam } from './types';
 
 // Utilitários
 import { calculateNextReview } from './utils/srs';
@@ -22,36 +17,17 @@ import { classifyLocal, classifyWithGemini } from './utils/cefrClassifier';
 
 // Páginas do Projeto
 import { DashboardPage } from './pages/DashboardPage';
-import { CardsPage } from './pages/CardsPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { SettingsPage } from './pages/SettingsPage';
-import { HistoryPage } from './pages/HistoryPage';
-import { ReadingPage } from './pages/ReadingPage';
-import { CefrLibraryPage } from './pages/CefrLibraryPage';
-import { ConversationPage } from './pages/ConversationPage';
-import { PlaylistPage } from './pages/PlaylistPage';
-import { KaraokePage } from './pages/KaraokePage';
-import { DecksPage } from './pages/DecksPage';
-import { ExamsPage } from './pages/ExamsPage';
-import { ExamArenaPage } from './pages/ExamArenaPage';
-import { AiDiagnosticArenaPage } from './pages/AiDiagnosticArenaPage';
-import { MiningInboxPage } from './pages/MiningInboxPage';
 import { Toaster, toast } from 'sonner';
 import { calculateDailyRequirements, recalculateSchedule } from './utils/cefrJourney';
 
 // Componentes do Projeto
+import { AppNav } from './components/AppNav';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { DeckModal } from './components/DeckModal';
 import { DeckOptionsModal } from './components/DeckOptionsModal';
 import { CardModal } from './components/CardModal';
-import { StudyArena } from './components/StudyArena';
-import { CongratsScreen } from './components/CongratsScreen';
 import { CardPreviewModal } from './components/CardPreviewModal';
-import { ImportModal } from './components/ImportModal';
-import { ExportModal } from './components/ExportModal';
-import { StatsDashboard } from './components/StatsDashboard';
-import { AppGuideDocs } from './components/AppGuideDocs';
 import { GlobalSearch } from './components/GlobalSearch';
-import { AiGeneratorModal } from './components/AiGeneratorModal';
 import { PomodoroWidget } from './components/PomodoroWidget';
 import { getTagColors } from './utils/tagColors';
 import { AIProvider, useAI } from './services/ai/AIContext';
@@ -60,14 +36,40 @@ import { AIProvider, useAI } from './services/ai/AIContext';
 import { setupNotifications, requestNotificationPermission, getNotificationPermission, clearAppBadge, triggerLocalNotification } from './utils/notifications';
 
 // Sincronização e Criptografia com Google Drive
-import { requestAccessToken, findBackupFile, downloadBackupFile, createBackupFile, updateBackupFile, revokeToken, getDriveUserProfile } from './utils/drive';
+import { requestAccessToken, findBackupFile, downloadBackupFile, createBackupFile, updateBackupFile, revokeToken, getDriveUserProfile, createDriveMediaStore } from './utils/drive';
 import { encryptData, decryptData } from './utils/crypto';
-import { exportDatabase, performMergeSync } from './utils/sync';
+import { exportDatabase, getTrackAudioSize, performMergeSync, replaceDatabase, type ExportPayload } from './utils/sync';
+import { syncTrackMedia } from './utils/mediaSync';
 
 // Componentes Shadcn UI
 import { Button } from './components/ui/button';
 import { Sheet, SheetContent } from './components/ui/sheet';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from './components/ui/dialog';
+
+// Carregados sob demanda: o primeiro acesso baixa só o painel inicial. O service worker guarda
+// todos os arquivos, então as telas continuam abrindo offline.
+const CardsPage = lazy(() => import('./pages/CardsPage').then(m => ({ default: m.CardsPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then(m => ({ default: m.HistoryPage })));
+const ReadingPage = lazy(() => import('./pages/ReadingPage').then(m => ({ default: m.ReadingPage })));
+const CefrLibraryPage = lazy(() => import('./pages/CefrLibraryPage').then(m => ({ default: m.CefrLibraryPage })));
+const ConversationPage = lazy(() => import('./pages/ConversationPage').then(m => ({ default: m.ConversationPage })));
+const PlaylistPage = lazy(() => import('./pages/PlaylistPage').then(m => ({ default: m.PlaylistPage })));
+const KaraokePage = lazy(() => import('./pages/KaraokePage').then(m => ({ default: m.KaraokePage })));
+const DecksPage = lazy(() => import('./pages/DecksPage').then(m => ({ default: m.DecksPage })));
+const ExamsPage = lazy(() => import('./pages/ExamsPage').then(m => ({ default: m.ExamsPage })));
+const ExamArenaPage = lazy(() => import('./pages/ExamArenaPage').then(m => ({ default: m.ExamArenaPage })));
+const AiDiagnosticArenaPage = lazy(() => import('./pages/AiDiagnosticArenaPage').then(m => ({ default: m.AiDiagnosticArenaPage })));
+const MiningInboxPage = lazy(() => import('./pages/MiningInboxPage').then(m => ({ default: m.MiningInboxPage })));
+const StudyArena = lazy(() => import('./components/StudyArena').then(m => ({ default: m.StudyArena })));
+const CongratsScreen = lazy(() => import('./components/CongratsScreen').then(m => ({ default: m.CongratsScreen })));
+const ImportModal = lazy(() => import('./components/ImportModal').then(m => ({ default: m.ImportModal })));
+const ExportModal = lazy(() => import('./components/ExportModal').then(m => ({ default: m.ExportModal })));
+const StatsDashboard = lazy(() => import('./components/StatsDashboard').then(m => ({ default: m.StatsDashboard })));
+const AppGuideDocs = lazy(() => import('./components/AppGuideDocs').then(m => ({ default: m.AppGuideDocs })));
+const AiGeneratorModal = lazy(() => import('./components/AiGeneratorModal').then(m => ({ default: m.AiGeneratorModal })));
+const TodayPage = lazy(() => import('./pages/TodayPage').then(m => ({ default: m.TodayPage })));
 
 const stripHtmlTags = (str: string) => {
   if (!str) return '';
@@ -81,7 +83,16 @@ const stripHtmlTags = (str: string) => {
   }
 };
 
+/** Acima disto o JSON do backup se aproxima do tamanho máximo de texto do navegador. */
+const MAX_BACKUP_AUDIO_BYTES = 150 * 1024 * 1024;
+
 const DRIVE_CLIENT_ID = '754580033922-j6fhjnrhe8gr1c0olic52tkcjp12j70s.apps.googleusercontent.com';
+
+const PageLoading = () => (
+  <div className="flex-1 flex items-center justify-center min-h-[50vh]" role="status" aria-label="Carregando">
+    <RefreshCw size={22} className="animate-spin text-muted-foreground" />
+  </div>
+);
 
 function MainApp() {
   // --- ESTADO DE TEMA (CLARO/ESCURO) ---
@@ -103,7 +114,7 @@ function MainApp() {
   // --- ESTADO DA SIDEBAR E NAVEGAÇÃO INTERNA ---
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'stats' | 'cards' | 'profile' | 'settings' | 'history' | 'reading' | 'guide' | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke' | 'library' | 'mining'>('dashboard');
+  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [activeKaraokeTrackId, setActiveKaraokeTrackId] = useState<string | null>(null);
   const [isKaraokeFullscreen, setIsKaraokeFullscreen] = useState(false);
   const [guideInitialTab, setGuideInitialTab] = useState<'overview' | 'shortcuts' | 'reading' | 'srs_presets' | 'srs_math' | 'ollama_setup'>('overview');
@@ -111,7 +122,7 @@ function MainApp() {
   const [isPomodoroOpen, setIsPomodoroOpen] = useState(false);
 
   const handleSetActiveTab = (
-    tab: 'dashboard' | 'stats' | 'cards' | 'profile' | 'settings' | 'history' | 'reading' | 'guide' | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke' | 'library',
+    tab: AppTab,
     subTab?: 'overview' | 'shortcuts' | 'reading' | 'srs_presets' | 'srs_math' | 'ollama_setup'
   ) => {
     setActiveTab(tab);
@@ -359,7 +370,7 @@ function MainApp() {
     const journeyStart = Number(localStorage.getItem('memorize_cefr_journey_start') || Date.now());
 
     // Verificar se já notificou hoje
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = todayLocalStr();
     const lastNotified = localStorage.getItem('memorize_cefr_last_notified_date');
     if (lastNotified === todayStr) return;
 
@@ -425,7 +436,7 @@ function MainApp() {
   }, []);
 
   // --- CÁLCULOS E ESTATÍSTICAS DO DASHBOARD ---
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = todayLocalStr();
 
   const getDeckPreset = (deck: Deck): DeckPreset => {
     return resolveDeckPreset(deck, presets || [], defaultPreset);
@@ -571,7 +582,7 @@ function MainApp() {
     });
 
     if (presetUpdates && presetId) {
-      await db.presets.update(presetId, presetUpdates);
+      await db.presets.update(presetId, { ...presetUpdates, updatedAt: Date.now() });
     }
 
     setIsDeckOptionsModalOpen(false);
@@ -579,8 +590,11 @@ function MainApp() {
   };
 
   const handleDeleteDeck = async (deckId: string) => {
-    await db.decks.delete(deckId);
-    await db.cards.where('deckId').equals(deckId).delete();
+    await db.transaction('rw', db.decks, db.cards, db.notes, async () => {
+      await db.decks.delete(deckId);
+      await db.cards.where('deckId').equals(deckId).delete();
+      await db.notes.where('deckId').equals(deckId).delete();
+    });
     if (selectedDeckId === deckId) {
       setCurrentView('dashboard');
       setSelectedDeckId(null);
@@ -589,7 +603,7 @@ function MainApp() {
 
   // --- OPERAÇÕES CRUD DE PRESETS ---
   const handleSavePreset = async (preset: DeckPreset) => {
-    await db.presets.put(preset);
+    await db.presets.put({ ...preset, updatedAt: Date.now() });
   };
 
   const handleDeletePreset = async (presetId: string) => {
@@ -599,7 +613,7 @@ function MainApp() {
     // Decks using this preset should fall back to undefined
     const affectedDecks = await db.decks.where('presetId').equals(presetId).toArray();
     for (const deck of affectedDecks) {
-      await db.decks.update(deck.id, { presetId: undefined });
+      await db.decks.update(deck.id, { presetId: undefined, updatedAt: Date.now() });
     }
   };
 
@@ -643,15 +657,26 @@ function MainApp() {
 
     if (cardToEdit) {
       // 1. Editar Nota e Sincronizar Cartões
-      const note = await db.notes.get(cardToEdit.noteId);
-      if (note) {
+      // Cards importados ou gerados por IA não têm nota: ela é criada na primeira edição
+      const savedNote = cardToEdit.noteId ? await db.notes.get(cardToEdit.noteId) : undefined;
+      const note: Note = savedNote ?? {
+        id: cardToEdit.noteId || crypto.randomUUID(),
+        deckId: cardToEdit.deckId,
+        type,
+        fields,
+        tags,
+        context,
+        createdAt: cardToEdit.createdAt,
+        updatedAt: Date.now()
+      };
+      {
         // Impedir duplicados no mesmo baralho ao editar
         const frontText = fields[0]?.trim().toLowerCase();
         const existingNotes = await db.notes.where('deckId').equals(note.deckId).toArray();
         const existingCards = await db.cards.where('deckId').equals(note.deckId).toArray();
         
         const isDuplicate = existingNotes.some(n => n.id !== note.id && n.fields[0]?.trim().toLowerCase() === frontText) ||
-                            existingCards.some(c => c.noteId !== note.id && c.front?.trim().toLowerCase() === frontText);
+                            existingCards.some(c => c.id !== cardToEdit.id && c.noteId !== note.id && c.front?.trim().toLowerCase() === frontText);
 
         if (isDuplicate) {
           toast.error('Esta frase já existe neste baralho!');
@@ -670,7 +695,10 @@ function MainApp() {
         };
         await db.notes.put(updatedNote);
 
-        const existingCardsList = await db.cards.where('noteId').equals(note.id).toArray();
+        // Sem nota, o card é ligado à nova para ser atualizado no lugar, mantendo o progresso
+        const existingCardsList = savedNote
+          ? await db.cards.where('noteId').equals(note.id).toArray()
+          : [{ ...cardToEdit, noteId: note.id, cardType: cardToEdit.cardType ?? 'forward' as const, clozeIndex: cardToEdit.clozeIndex ?? 1 }];
         const { toAdd, toUpdate, toDelete } = syncNoteCards(updatedNote, existingCardsList);
 
         if (toAdd.length > 0) {
@@ -787,6 +815,20 @@ function MainApp() {
     setIsStudyFilterModalOpen(true);
   };
 
+  const handleStudyFromPlan = (deckId: string, mode: 'classic' | 'speaking' = 'classic') => {
+    setSelectedStudyTags([]);
+    setSelectedStudyMode(mode);
+    setSelectedDeckId(deckId);
+    setSessionCardsStudied(0);
+    setCurrentView('study');
+  };
+
+  const handleOpenText = (textId: string) => {
+    // A ReadingPage lê este id do localStorage ao montar; trocar de aba a remonta
+    localStorage.setItem('memorize_active_reading_id', textId);
+    setActiveTab('reading');
+  };
+
   const handleGradeCard = async (card: Card, rating: number, duration?: number) => {
     if (cramSessionCards) {
       // Sessão Cram não altera agendamento nem registra revisão
@@ -878,7 +920,8 @@ function MainApp() {
         version: "1.0",
         exportType: "deck",
         decks: [deck],
-        cards: cardsWithBase64
+        cards: cardsWithBase64,
+        notes: (await db.notes.where('deckId').equals(deckId).toArray()).map(note => ({ ...note, audio: undefined }))
       };
 
       const safeName = deck.name.replace(/[\\/:*?"<>|]/g, '').trim() || 'deck';
@@ -892,36 +935,20 @@ function MainApp() {
 
   const handleExportFullBackup = async () => {
     try {
-      const allDecks = await db.decks.toArray();
-      const allCards = await db.cards.toArray();
-      const allRevisions = await db.revisions.toArray();
-      const cardsWithBase64 = [];
+      const trackAudioSize = await getTrackAudioSize();
+      const includeTrackAudio = trackAudioSize <= MAX_BACKUP_AUDIO_BYTES;
+      const data = await exportDatabase({ includeTrackAudio });
 
-      for (const card of allCards) {
-        let audioBase64 = undefined;
-        if (card.audio) {
-          audioBase64 = await blobToBase64(card.audio);
-        }
-        
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { audio, ...cardRest } = card;
-        cardsWithBase64.push({
-          ...cardRest,
-          audioBase64
-        });
-      }
-
-      const data = {
-        version: "1.0",
-        exportType: "full",
-        decks: allDecks,
-        cards: cardsWithBase64,
-        revisions: allRevisions
-      };
-
-      const today = new Date().toISOString().split('T')[0];
+      const today = todayLocalStr();
       downloadJSON(data, `memorize_backup_${today}.json`);
-      toast.success('Backup completo gerado com sucesso!');
+      if (includeTrackAudio) {
+        toast.success('Backup completo gerado com sucesso!');
+      } else {
+        toast.warning(
+          `Backup gerado sem os áudios das playlists (${Math.round(trackAudioSize / 1024 / 1024)} MB), grandes demais para um arquivo só. Sincronize com o Google Drive para guardá-los.`,
+          { duration: 12000 }
+        );
+      }
     } catch (err: any) {
       console.error(err);
       toast.error('Erro ao criar backup completo: ' + err.message);
@@ -932,7 +959,11 @@ function MainApp() {
   const handleResetAllData = async () => {
     await db.decks.clear();
     await db.cards.clear();
+    await db.notes.clear();
     await db.revisions.clear();
+    // Limpar este aparelho não é pedir para apagar os dados da nuvem
+    await db.flushDeletionLogs();
+    await db.deletions.clear();
     localStorage.clear();
     toast.success("Dados limpos com sucesso! O aplicativo será reiniciado.");
     setTimeout(() => window.location.reload(), 1500);
@@ -1052,117 +1083,76 @@ function MainApp() {
       setSyncStatusMessage('Pesquisando backup existente no Drive...');
       const fileInfo = await findBackupFile(token);
 
-      if (forceMode === 'upload') {
-        setSyncProgress(45);
-        setSyncStatusMessage('Exportando base de dados local...');
-        const localExport = await exportDatabase();
-        
-        setSyncProgress(65);
-        setSyncStatusMessage('Criptografando com AES-GCM-256...');
-        const envelope = await encryptData(JSON.stringify(localExport), password);
-        
-        setSyncProgress(85);
-        setSyncStatusMessage('Enviando para o Google Drive...');
+      if (forceMode === 'download' && !fileInfo) {
+        throw new Error('Nenhum backup encontrado no Google Drive para baixar.');
+      }
+
+      // 1. Trazer os dados da nuvem
+      let passwordChanged = false;
+      if (fileInfo) {
+        setSyncProgress(40);
+        setSyncStatusMessage('Baixando e descriptografando o backup da nuvem...');
+        const envelope = await downloadBackupFile(token, fileInfo.id);
+        let remoteData: ExportPayload | null = null;
+        try {
+          remoteData = JSON.parse(await decryptData(envelope, password));
+        } catch (err) {
+          // Ao sobrescrever a nuvem, uma senha diferente significa apenas que ela foi trocada
+          if (forceMode !== 'upload') throw err;
+          passwordChanged = true;
+        }
+
+        if (remoteData && forceMode !== 'upload') {
+          setSyncProgress(55);
+          if (forceMode === 'download') {
+            setSyncStatusMessage('Substituindo os dados locais...');
+            await replaceDatabase(remoteData);
+          } else {
+            setSyncStatusMessage('Mesclando os dados da nuvem com os locais...');
+            await performMergeSync(remoteData);
+          }
+        }
+      }
+
+      // 2. Enviar a base unificada
+      if (forceMode !== 'download') {
+        setSyncProgress(70);
+        setSyncStatusMessage('Criptografando e enviando para o Google Drive...');
+        const envelope = await encryptData(JSON.stringify(await exportDatabase()), password);
         if (fileInfo) {
           await updateBackupFile(token, fileInfo.id, envelope);
         } else {
           await createBackupFile(token, envelope);
         }
-        
-        sessionStorage.setItem('memorize_sync_password', password);
-        const now = Date.now();
-        setLastSyncTime(now);
-        localStorage.setItem('memorize_last_sync_time', now.toString());
-        setSyncProgress(100);
-        setSyncStatusMessage('Upload concluído com sucesso!');
+      }
+
+      // 3. Áudios das faixas, em arquivos separados
+      setSyncProgress(85);
+      setSyncStatusMessage('Verificando áudios das playlists...');
+      const media = await syncTrackMedia(createDriveMediaStore(token), password, {
+        onProgress: setSyncStatusMessage,
+        replaceExisting: passwordChanged
+      });
+
+      sessionStorage.setItem('memorize_sync_password', password);
+      const now = Date.now();
+      setLastSyncTime(now);
+      localStorage.setItem('memorize_last_sync_time', now.toString());
+      setSyncProgress(100);
+      setSyncStatusMessage('Sincronização concluída!');
+
+      if (media.failed > 0) {
+        toast.warning(`Dados sincronizados, mas ${media.failed} áudio(s) falharam. Sincronize de novo para tentar outra vez.`);
+      } else if (forceMode === 'upload') {
         toast.success('Upload completo concluído. Dados locais salvos no Google Drive!');
-        return;
-      }
-
-      if (forceMode === 'download') {
-        if (!fileInfo) {
-          throw new Error('Nenhum backup encontrado no Google Drive para baixar.');
-        }
-        setSyncProgress(50);
-        setSyncStatusMessage('Baixando dados criptografados do Drive...');
-        const envelope = await downloadBackupFile(token, fileInfo.id);
-        
-        setSyncProgress(70);
-        setSyncStatusMessage('Descriptografando envelope com sua senha...');
-        const decryptedStr = await decryptData(envelope, password);
-        const remoteData = JSON.parse(decryptedStr);
-        
-        setSyncProgress(85);
-        setSyncStatusMessage('Importando e substituindo base de dados local...');
-        await performMergeSync(remoteData);
-        
-        sessionStorage.setItem('memorize_sync_password', password);
-        const now = Date.now();
-        setLastSyncTime(now);
-        localStorage.setItem('memorize_last_sync_time', now.toString());
-        setSyncProgress(100);
-        setSyncStatusMessage('Sincronização de download concluída!');
+      } else if (forceMode === 'download') {
         toast.success('Download completo concluído. Dados locais substituídos!');
-        setTimeout(() => window.location.reload(), 1000);
-        return;
+      } else {
+        toast.success('Sincronização com nuvem realizada com sucesso!');
       }
 
-      // Modo Padrão: Mesclagem Inteligente de Duas Vias
-      if (!fileInfo) {
-        setSyncProgress(45);
-        setSyncStatusMessage('Nenhum backup remoto. Exportando dados locais...');
-        const localExport = await exportDatabase();
-        
-        setSyncProgress(70);
-        setSyncStatusMessage('Criptografando base local...');
-        const envelope = await encryptData(JSON.stringify(localExport), password);
-        
-        setSyncProgress(90);
-        setSyncStatusMessage('Criando primeiro backup no Drive...');
-        await createBackupFile(token, envelope);
-        
-        sessionStorage.setItem('memorize_sync_password', password);
-        const now = Date.now();
-        setLastSyncTime(now);
-        localStorage.setItem('memorize_last_sync_time', now.toString());
-        setSyncProgress(100);
-        setSyncStatusMessage('Sincronização de envio concluída!');
-        toast.success('Primeiro backup criptografado criado no Google Drive!');
-      } else {
-        setSyncProgress(40);
-        setSyncStatusMessage('Baixando backup criptografado do Drive...');
-        const envelope = await downloadBackupFile(token, fileInfo.id);
-        
-        setSyncProgress(60);
-        setSyncStatusMessage('Descriptografando dados de nuvem...');
-        const decryptedStr = await decryptData(envelope, password);
-        const remoteData = JSON.parse(decryptedStr);
-
-        setSyncProgress(75);
-        setSyncStatusMessage('Executando mesclagem inteligente de tabelas...');
-        await performMergeSync(remoteData);
-
-        setSyncProgress(85);
-        setSyncStatusMessage('Exportando base de dados unificada...');
-        const mergedExport = await exportDatabase();
-        
-        setSyncProgress(90);
-        setSyncStatusMessage('Criptografando dados unificados...');
-        const newEnvelope = await encryptData(JSON.stringify(mergedExport), password);
-        
-        setSyncProgress(95);
-        setSyncStatusMessage('Subindo base unificada para o Google Drive...');
-        await updateBackupFile(token, fileInfo.id, newEnvelope);
-
-        sessionStorage.setItem('memorize_sync_password', password);
-        const now = Date.now();
-        setLastSyncTime(now);
-        localStorage.setItem('memorize_last_sync_time', now.toString());
-        setSyncProgress(100);
-        setSyncStatusMessage('Sincronização e unificação concluídas!');
-        toast.success('Sincronização com nuvem realizada com sucesso!');
-        
-        setTimeout(() => window.location.reload(), 1000);
+      if (fileInfo && forceMode !== 'upload') {
+        setTimeout(() => window.location.reload(), media.failed > 0 ? 4000 : 1000);
       }
     } catch (err: any) {
       console.error(err);
@@ -1228,7 +1218,7 @@ function MainApp() {
   }, []);
 
   // --- FLUXO NAVEGAÇÃO SIDEBAR ---
-  const handleNavigateFromSidebar = (tab: 'dashboard' | 'stats' | 'cards' | 'profile' | 'settings' | 'history' | 'reading' | 'guide' | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke' | 'library' | 'mining') => {
+  const handleNavigateFromSidebar = (tab: AppTab) => {
     setActiveTab(tab);
     setGuideInitialTab('overview');
     setCurrentView('dashboard');
@@ -1358,7 +1348,7 @@ function MainApp() {
       <Toaster position="bottom-right" richColors />
       
       <aside className={`hidden md:flex flex-col border-r border-border bg-card h-screen sticky top-0 justify-between shrink-0 transition-all duration-300 ${
-        isDesktopSidebarOpen && !isReadingZenMode && !isKaraokeFullscreen && currentView === 'dashboard' ? 'w-[260px] p-6 opacity-100' : 'w-0 p-0 border-r-0 opacity-0 overflow-hidden'
+        isDesktopSidebarOpen && !isReadingZenMode && !isKaraokeFullscreen && currentView === 'dashboard' ? 'w-[260px] p-6 opacity-100 overflow-y-auto' : 'w-0 p-0 border-r-0 opacity-0 overflow-hidden'
       }`}>
         <div className="space-y-6">
           {/* User Profile Header & Collapse Button */}
@@ -1400,298 +1390,14 @@ function MainApp() {
           </div>
 
           {/* Navigation List */}
-          <nav className="flex flex-col gap-2">
-            <Button 
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'dashboard' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('dashboard');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <LayoutDashboard size={16} />
-                <span>Dashboard</span>
-              </div>
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'exams' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('exams');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <ClipboardList size={16} />
-                <span>Exames & Diagnóstico</span>
-              </div>
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'reading' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('reading');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <BookOpen size={16} />
-                <span>Leitura</span>
-              </div>
-            </Button>
-
-            <Button
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'library'
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('library');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <GraduationCap size={16} />
-                <span>Trilha de Leitura</span>
-              </div>
-            </Button>
-
-            <Button
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'conversation'
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('conversation');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <MessageSquare size={16} />
-                <span>Conversação</span>
-              </div>
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'stats' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('stats');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <TrendingUp size={16} />
-                <span>Estatísticas</span>
-              </div>
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-between font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'cefr' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('cefr');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <Layers size={16} />
-                <span>Baralhos (SRS)</span>
-              </div>
-              {totalDue > 0 && (
-                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm ${activeTab === 'cefr' ? 'bg-background text-primary' : 'bg-rose-500 text-white shadow-rose-500/20'}`}>
-                  {totalDue}
-                </span>
-              )}
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'playlist' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('playlist');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <Headphones size={16} />
-                <span>Playlist</span>
-              </div>
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'karaoke' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('karaoke');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <Mic size={16} />
-                <span>Karaokê e Estúdio</span>
-              </div>
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-between font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'cards' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('cards');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <Search size={16} />
-                <span>Banco de Cards</span>
-              </div>
-              {cards && (
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${activeTab === 'cards' ? 'bg-background/20 text-primary-foreground' : 'bg-muted border border-border text-muted-foreground'}`}>
-                  {cards.length}
-                </span>
-              )}
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-between font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'mining' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('mining');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <Bot size={16} />
-                <span>Mineração (Fila)</span>
-              </div>
-              {pendingMiningCount > 0 && (
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${activeTab === 'mining' ? 'bg-background/20 text-primary-foreground' : 'bg-muted border border-border text-muted-foreground'}`}>
-                  {pendingMiningCount}
-                </span>
-              )}
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-between font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'profile' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('profile');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <User size={16} />
-                <span>Meu Perfil</span>
-              </div>
-              {streak > 0 && (
-                <span className="text-[10px] font-bold bg-amber-500 text-zinc-950 px-2 py-0.5 rounded-full">
-                  Nív. {userLevel}
-                </span>
-              )}
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'settings' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('settings');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <Settings size={16} />
-                <span>Configurações</span>
-              </div>
-            </Button>
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'history' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                setActiveTab('history');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <ClipboardList size={16} />
-                <span>Histórico</span>
-              </div>
-            </Button>
-
-
-            <Button 
-              variant="ghost"
-              className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                activeTab === 'guide' 
-                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-              }`}
-              onClick={() => {
-                handleSetActiveTab('guide', 'overview');
-                setCurrentView('dashboard');
-              }}
-            >
-              <div className="flex items-center gap-3">
-                <Info size={16} />
-                <span>Guia & Ajuda</span>
-              </div>
-            </Button>
-          </nav>
+          <AppNav
+            activeTab={activeTab}
+            onNavigate={handleNavigateFromSidebar}
+            dueCount={totalDue}
+            cardCount={cards?.length}
+            pendingMiningCount={pendingMiningCount}
+            userLevel={streak > 0 ? userLevel : undefined}
+          />
         </div>
 
         {/* Footer */}
@@ -1706,7 +1412,7 @@ function MainApp() {
         {/* SIDEBAR DRAWER PARA MOBILE (Sheet - md:hidden) */}
         {currentView === 'dashboard' && (
           <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
-            <SheetContent side="left" className="w-[280px] bg-card border-r border-border text-foreground p-6 flex flex-col justify-between md:hidden">
+            <SheetContent side="left" className="w-[280px] bg-card border-r border-border text-foreground p-6 flex flex-col justify-between overflow-y-auto md:hidden">
               <div className="space-y-6">
                 {/* User Profile Header */}
                 <div className="flex items-center gap-3 pb-5 border-b border-border">
@@ -1735,254 +1441,14 @@ function MainApp() {
                 </div>
 
                 {/* Navigation List */}
-                <nav className="flex flex-col gap-2">
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'dashboard' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('dashboard')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <LayoutDashboard size={16} />
-                      <span>Dashboard</span>
-                    </div>
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'exams' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('exams')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <ClipboardList size={16} />
-                      <span>Exames & Diagnóstico</span>
-                    </div>
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'reading' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('reading')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <BookOpen size={16} />
-                      <span>Leitura</span>
-                    </div>
-                  </Button>
-
-                  <Button
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'library'
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('library')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <GraduationCap size={16} />
-                      <span>Trilha de Leitura</span>
-                    </div>
-                  </Button>
-
-                  <Button
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'conversation'
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('conversation')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <MessageSquare size={16} />
-                      <span>Conversação</span>
-                    </div>
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'stats' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('stats')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <TrendingUp size={16} />
-                      <span>Estatísticas</span>
-                    </div>
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-between font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'cefr' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('cefr')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Layers size={16} />
-                      <span>Baralhos (SRS)</span>
-                    </div>
-                    {totalDue > 0 && (
-                      <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm ${activeTab === 'cefr' ? 'bg-background text-primary' : 'bg-rose-500 text-white shadow-rose-500/20'}`}>
-                        {totalDue}
-                      </span>
-                    )}
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'playlist' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('playlist')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Headphones size={16} />
-                      <span>Playlist</span>
-                    </div>
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'karaoke' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('karaoke')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Mic size={16} />
-                      <span>Karaokê e Estúdio</span>
-                    </div>
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-between font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'cards' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('cards')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Search size={16} />
-                      <span>Banco de Cards</span>
-                    </div>
-                    {cards && (
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${activeTab === 'cards' ? 'bg-background/20 text-primary-foreground' : 'bg-muted border border-border text-muted-foreground'}`}>
-                        {cards.length}
-                      </span>
-                    )}
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-between font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'mining' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('mining')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Bot size={16} />
-                      <span>Mineração (Fila)</span>
-                    </div>
-                    {pendingMiningCount > 0 && (
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${activeTab === 'mining' ? 'bg-background/20 text-primary-foreground' : 'bg-muted border border-border text-muted-foreground'}`}>
-                        {pendingMiningCount}
-                      </span>
-                    )}
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-between font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'profile' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('profile')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <User size={16} />
-                      <span>Meu Perfil</span>
-                    </div>
-                    {streak > 0 && (
-                      <span className="text-[10px] font-bold bg-amber-500 text-zinc-950 px-2 py-0.5 rounded-full">
-                        Nív. {userLevel}
-                      </span>
-                    )}
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'settings' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('settings')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Settings size={16} />
-                      <span>Configurações</span>
-                    </div>
-                  </Button>
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'history' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('history')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <ClipboardList size={16} />
-                      <span>Histórico</span>
-                    </div>
-                  </Button>
-
-
-                  <Button 
-                    variant="ghost"
-                    className={`w-full justify-start font-semibold text-sm h-11 px-4 rounded-xl cursor-pointer transition-all duration-200 ${
-                      activeTab === 'guide' 
-                        ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                    }`}
-                    onClick={() => handleNavigateFromSidebar('guide')}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Info size={16} />
-                      <span>Guia & Ajuda</span>
-
-                    </div>
-                  </Button>
-                </nav>
+                <AppNav
+                  activeTab={activeTab}
+                  onNavigate={handleNavigateFromSidebar}
+                  dueCount={totalDue}
+                  cardCount={cards?.length}
+                  pendingMiningCount={pendingMiningCount}
+                  userLevel={streak > 0 ? userLevel : undefined}
+                />
               </div>
 
               {/* Footer */}
@@ -2091,6 +1557,8 @@ function MainApp() {
           </header>
         )}
 
+        <ErrorBoundary resetKey={`${currentView}:${activeTab}`}>
+        <Suspense fallback={<PageLoading />}>
         {/* Main Content Area */}
         {currentView === 'dashboard' && (
           <main className={`flex-1 w-full flex flex-col min-h-0 ${
@@ -2130,6 +1598,26 @@ function MainApp() {
               />
             )}
 
+            {activeTab === 'today' && decks && cards && (
+              <TodayPage
+                decks={decks
+                  .map(deck => ({
+                    id: deck.id,
+                    name: deck.name,
+                    pending: getDeckStudyableCounts(deck, cards.filter(c => c.deckId === deck.id)).totalCount
+                  }))
+                  .filter(deck => deck.pending > 0)}
+                studiedToday={stats.count}
+                dailyGoal={dailyGoal}
+                streak={streak}
+                readingSessions={readingSessions}
+                onStudyDeck={handleStudyFromPlan}
+                onOpenText={handleOpenText}
+                onOpenLibrary={() => setActiveTab('library')}
+                onOpenConversation={() => setActiveTab('conversation')}
+              />
+            )}
+
             {/* TAB: EXAMES & DIAGNÓSTICOS */}
             {activeTab === 'exams' && (
               <ExamsPage
@@ -2159,11 +1647,7 @@ function MainApp() {
             {/* TAB: TRILHA DE LEITURA (vitrine de textos por nível CEFR) */}
             {activeTab === 'library' && (
               <CefrLibraryPage
-                onOpenText={(textId) => {
-                  // A ReadingPage lê este id do localStorage ao montar; trocar de aba a remonta
-                  localStorage.setItem('memorize_active_reading_id', textId);
-                  setActiveTab('reading');
-                }}
+                onOpenText={handleOpenText}
               />
             )}
 
@@ -2427,6 +1911,8 @@ function MainApp() {
             />
           </main>
         )}
+        </Suspense>
+        </ErrorBoundary>
       </div>
 
       {/* --- MODAIS DE GERENCIAMENTO --- */}
@@ -2628,11 +2114,15 @@ function MainApp() {
       {/* POMODORO FLUTUANTE */}
       <PomodoroWidget isOpen={isPomodoroOpen} onClose={() => setIsPomodoroOpen(false)} />
 
-      <ImportModal
-        isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-        decks={decks}
-      />
+      {isImportModalOpen && (
+        <Suspense fallback={null}>
+          <ImportModal
+            isOpen={isImportModalOpen}
+            onClose={() => setIsImportModalOpen(false)}
+            decks={decks}
+          />
+        </Suspense>
+      )}
 
       {/* DIALOG DE PROGRESSO DE SINCRONIZAÇÃO */}
       <Dialog open={isSyncing && syncProgress > 0} onOpenChange={() => {}}>
@@ -2750,27 +2240,35 @@ function MainApp() {
         </DialogContent>
       </Dialog>
 
-      <ExportModal
-        isOpen={isExportModalOpen}
-        onClose={() => {
-          setIsExportModalOpen(false);
-          setExportDeckId(null);
-        }}
-        deckId={exportDeckId}
-        onExportJson={handleExportDeckJson}
-      />
+      {isExportModalOpen && (
+        <Suspense fallback={null}>
+          <ExportModal
+            isOpen={isExportModalOpen}
+            onClose={() => {
+              setIsExportModalOpen(false);
+              setExportDeckId(null);
+            }}
+            deckId={exportDeckId}
+            onExportJson={handleExportDeckJson}
+          />
+        </Suspense>
+      )}
 
-      <AiGeneratorModal
-        isOpen={isAiModalOpen}
-        onClose={() => setIsAiModalOpen(false)}
-        geminiApiKey={geminiApiKey}
-        decks={decks}
-        onImportCards={handleImportGeneratedCards}
-        onNavigateToSettings={() => {
-          setActiveTab('settings');
-          setCurrentView('dashboard');
-        }}
-      />
+      {isAiModalOpen && (
+        <Suspense fallback={null}>
+          <AiGeneratorModal
+            isOpen={isAiModalOpen}
+            onClose={() => setIsAiModalOpen(false)}
+            geminiApiKey={geminiApiKey}
+            decks={decks}
+            onImportCards={handleImportGeneratedCards}
+            onNavigateToSettings={() => {
+              setActiveTab('settings');
+              setCurrentView('dashboard');
+            }}
+          />
+        </Suspense>
+      )}
 
       {activeDeckMenuId && (
         <div className="fixed inset-0 z-10" onClick={() => setActiveDeckMenuId(null)} />
@@ -2799,9 +2297,11 @@ function MainApp() {
 
 function App() {
   return (
-    <AIProvider>
-      <MainApp />
-    </AIProvider>
+    <ErrorBoundary>
+      <AIProvider>
+        <MainApp />
+      </AIProvider>
+    </ErrorBoundary>
   );
 }
 

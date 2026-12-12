@@ -85,7 +85,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ cards, onStartCramSess
     }
   };
 
-  const SortIcon = ({ k }: { k: SortKey }) => {
+  const renderSortIcon = (k: SortKey) => {
     if (sortKey !== k) return <ChevronsUpDown size={12} className="opacity-40" />;
     return sortDir === 'desc'
       ? <ChevronDown size={12} className="text-primary" />
@@ -199,19 +199,19 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ cards, onStartCramSess
             className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors text-left cursor-pointer"
             onClick={() => toggleSort('card')}
           >
-            Card <SortIcon k="card" />
+            Card {renderSortIcon('card')}
           </button>
           <button
             className="hidden sm:flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors text-left cursor-pointer"
             onClick={() => toggleSort('date')}
           >
-            Data <SortIcon k="date" />
+            Data {renderSortIcon('date')}
           </button>
           <button
             className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors text-left cursor-pointer"
             onClick={() => toggleSort('rating')}
           >
-            Nota <SortIcon k="rating" />
+            Nota {renderSortIcon('rating')}
           </button>
         </div>
 

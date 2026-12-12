@@ -5,6 +5,7 @@ import type { CefrExam, CefrExamAttempt } from '../types';
 import { toast } from 'sonner';
 import { calculateExamScore, getPassingCut, buildExamDiagnostic, type ExamDiagnostic } from '../utils/cefrExamHelper';
 import { evaluateWritingWithGemini } from '../utils/cefrWritingEvaluator';
+import { SaveErrorsButton } from '../components/SaveErrorsButton';
 import { useAI } from '../services/ai/AIContext';
 
 interface ExamArenaPageProps {
@@ -478,6 +479,18 @@ export const ExamArenaPage: React.FC<ExamArenaPageProps> = ({
                     </p>
                   </div>
                 )}
+
+                <SaveErrorsButton
+                  source="exame"
+                  label="Transformar erros em cards"
+                  items={[
+                    ...diagnostic.termsToReview.map(term => ({ front: term })),
+                    // Questões de áudio não entram: sem o áudio, o enunciado não faz sentido sozinho
+                    ...diagnostic.wrong
+                      .filter(w => !w.sourceTerm && w.section === 'reading')
+                      .map(w => ({ front: w.questionText, back: w.correctAnswer }))
+                  ]}
+                />
 
                 <details className="p-4 bg-muted/40 border border-border/40 rounded-xl">
                   <summary className="text-[9px] font-black uppercase text-muted-foreground tracking-wider cursor-pointer">

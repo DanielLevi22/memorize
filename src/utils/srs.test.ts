@@ -1,3 +1,4 @@
+import { todayLocalStr } from './localDate';
 import { describe, it, expect } from 'vitest';
 import { 
   calculateNextReview, 
@@ -199,7 +200,7 @@ describe('SM-2: Edge Cases', () => {
   it('dueDate é no futuro', () => {
     const card = newCard();
     const result = calculateNextReview(card, 3);
-    const today = new Date().toISOString().split('T')[0];
+    const today = todayLocalStr();
 
     expect(result.dueDate >= today).toBe(true);
   });
@@ -413,7 +414,7 @@ describe('FSRS v4: Clamping e Limites', () => {
 });
 
 describe('FSRS v4: Integração com Preset', () => {
-  it('intervalModifier do preset escala a estabilidade', () => {
+  it('intervalModifier do preset escala o intervalo sem contaminar a estabilidade', () => {
     const card = fsrsStudiedCard({ stability: 10 });
     const presetNormal = defaultPreset({ fsrsEnabled: true, intervalModifier: 1.0 });
     const presetBoosted = defaultPreset({ fsrsEnabled: true, intervalModifier: 1.5 });
@@ -421,7 +422,8 @@ describe('FSRS v4: Integração com Preset', () => {
     const rNormal = calculateFSRSReview(card, 3, presetNormal);
     const rBoosted = calculateFSRSReview(card, 3, presetBoosted);
 
-    expect(rBoosted.stability).toBeGreaterThan(rNormal.stability);
+    expect(rBoosted.interval).toBeGreaterThan(rNormal.interval);
+    expect(rBoosted.stability).toBeCloseTo(rNormal.stability, 4);
   });
 
   it('maxInterval do preset limita o intervalo', () => {

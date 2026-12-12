@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
+import { SaveErrorsButton } from '../components/SaveErrorsButton';
+import { markSpeakingPractice } from '../utils/todayPlan';
 import { useAI } from '../services/ai/AIContext';
 import type { ChatMessage, ChatPartner } from '../types';
 import { 
@@ -423,6 +425,7 @@ Ensure the JSON is strictly formatted and contains only these keys. Do not outpu
     };
 
     await db.chatMessages.add(userMessage);
+    markSpeakingPractice();
     setIsThinking(true);
 
     try {
@@ -686,6 +689,12 @@ Ensure the JSON is strictly formatted and contains only these keys. Do not outpu
                           Dica Gramatical
                         </span>
                         <span className="font-medium whitespace-pre-wrap">{msg.grammarCorrection}</span>
+                        <SaveErrorsButton
+                          source="conversacao"
+                          label="Salvar como card"
+                          className="mt-2"
+                          items={[{ front: `Corrija: "${msg.text}"`, back: msg.grammarCorrection }]}
+                        />
                       </div>
                     </div>
                   )}

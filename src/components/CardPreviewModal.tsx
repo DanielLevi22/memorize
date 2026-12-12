@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import type { Card } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from './ui/dialog';
 import { Button } from './ui/button';
+import { sanitizeHtml } from '../utils/sanitizeHtml';
 import { Volume2, Eye, Sparkles } from 'lucide-react';
 import { getTagColors } from '../utils/tagColors';
 
@@ -211,13 +212,13 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
                   </Button>
                   <h2 
                     className="font-extrabold text-xl tracking-tight text-foreground leading-snug"
-                    dangerouslySetInnerHTML={{ __html: card.front }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(card.front) }}
                   />
                   {card.context && (
                     <div 
                       className="text-xs text-muted-foreground font-medium italic p-2.5 bg-muted/30 border-l-2 border-primary rounded w-full leading-relaxed"
                       dangerouslySetInnerHTML={{
-                        __html: (() => {
+                        __html: sanitizeHtml((() => {
                           const plainFront = stripHtmlTags(card.front).trim();
                           try {
                             return plainFront 
@@ -226,7 +227,7 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
                           } catch (e) {
                             return card.context;
                           }
-                        })()
+                        })())
                       }}
                     />
                   )}
@@ -266,11 +267,11 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
               <div className="flex-1 flex flex-col justify-center items-center text-center gap-3">
                 <span 
                   className="text-xs text-muted-foreground font-semibold tracking-wide"
-                  dangerouslySetInnerHTML={{ __html: card.front }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(card.front) }}
                 />
                 <h3 
                   className="font-bold text-lg text-primary leading-snug"
-                  dangerouslySetInnerHTML={{ __html: card.back }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(card.back) }}
                 />
                 
                 {(() => {
@@ -283,7 +284,7 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
                       {showExample && (
                         <div className="text-xs text-foreground font-medium italic p-2.5 bg-muted/30 border-l-2 border-primary rounded w-full text-left leading-relaxed">
                           <strong className="text-primary text-[10px] uppercase not-italic block mb-0.5">Exemplo:</strong>
-                          <span dangerouslySetInnerHTML={{ __html: card.context }} />
+                          <span dangerouslySetInnerHTML={{ __html: sanitizeHtml(card.context) }} />
                         </div>
                       )}
                       
@@ -307,7 +308,7 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
                               <span className="font-bold text-amber-500 mr-1 select-none block mb-1">
                                 💡 Dica IA / Explicação:
                               </span>
-                              <span dangerouslySetInnerHTML={{ __html: finalTip }} />
+                              <span dangerouslySetInnerHTML={{ __html: sanitizeHtml(finalTip) }} />
                             </div>
                           )}
                         </div>

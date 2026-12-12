@@ -1,7 +1,9 @@
+import { todayLocalStr } from '../utils/localDate';
 import React, { useState, useEffect } from 'react';
 import type { Deck, DeckPreset } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from './ui/dialog';
 import { Button } from './ui/button';
+import { FsrsCalibration } from './FsrsCalibration';
 import { RotateCcw, Globe, HelpCircle, Settings } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
@@ -86,7 +88,7 @@ export const DeckOptionsModal: React.FC<DeckOptionsModalProps> = ({
     e.preventDefault();
     if (!deck) return;
     
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = todayLocalStr();
 
     const overrides: Partial<Deck> = {
       newCardsLimitType,
@@ -386,6 +388,10 @@ export const DeckOptionsModal: React.FC<DeckOptionsModalProps> = ({
               </div>
 
 
+
+              {activePreset && (algoLimitType === 'preset' ? fsrsEnabled : (algoLimitType === 'deck' ? algoLimitValue : algoLimitToday) === 'FSRS') && (
+                <FsrsCalibration preset={activePreset} />
+              )}
 
               {/* Toggles globais do Preset */}
               <div className="space-y-3 pt-2 border-t border-border/60">

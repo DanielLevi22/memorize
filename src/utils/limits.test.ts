@@ -195,7 +195,7 @@ describe('Limits Integration Tests (getDeckStudyableCards)', () => {
     const cards = createMockCards(deck.id);
 
     // 1. Início da sessão de estudos (fila com 2 novos cartões e 2 de revisão)
-    let counts = { newStudied: 0, reviewsStudied: 0 };
+    const counts = { newStudied: 0, reviewsStudied: 0 };
     let studyable = getDeckStudyableCards(deck, cards, preset, counts, today);
     expect(studyable.newCount).toBe(2);
     expect(studyable.reviewCount).toBe(2);

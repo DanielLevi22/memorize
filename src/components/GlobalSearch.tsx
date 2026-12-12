@@ -1,3 +1,4 @@
+import { todayLocalStr } from '../utils/localDate';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Command } from 'cmdk';
 import { Search, BookOpen, Layers, Clock, Zap, X } from 'lucide-react';
@@ -45,7 +46,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     }
   }, [isOpen]);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = todayLocalStr();
 
   const deckMap = useMemo(() => {
     const m = new Map<string, Deck>();

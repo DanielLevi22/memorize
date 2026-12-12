@@ -13,8 +13,10 @@ import {
   type DiffChar,
   type DiffWord
 } from '../utils/srs';
+import { markSpeakingPractice } from '../utils/todayPlan';
 import { areCardSiblings } from '../utils/limits';
 import { Button } from './ui/button';
+import { sanitizeHtml } from '../utils/sanitizeHtml';
 import { Progress } from './ui/progress';
 import { getTagColors } from '../utils/tagColors';
 import { KeyboardShortcutCheatsheet } from './KeyboardShortcutCheatsheet';
@@ -342,19 +344,6 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
     }
   }, [isFlipped, currentCard]);
 
-  if (totalCards === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center text-center p-10 gap-4 text-muted-foreground h-full">
-        <AlertCircle size={44} className="text-muted-foreground/60" />
-        <h3 className="font-bold text-lg text-foreground">Sem cartões para estudar</h3>
-        <p className="text-sm max-w-[280px]">Este deck não possui cartões pendentes de revisão para hoje.</p>
-        <Button className="bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer mt-2" onClick={onCancel}>
-          Voltar ao Dashboard
-        </Button>
-      </div>
-    );
-  }
-
   const progressPercent = (currentIndex / totalCards) * 100;
 
   const handlePlayAudio = (e?: React.MouseEvent) => {
@@ -495,6 +484,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
         const diff = diffWords(resultText, expected);
         setWordDiffs(diff);
         setSpeechSimilarity(similarity);
+        markSpeakingPractice();
 
         setIsAnswerCorrect(correct);
         setHasCheckedAnswer(true);
@@ -568,6 +558,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
   };
 
   const handleGrade = (rating: number) => {
+    if (!currentCard) return;
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -831,6 +822,20 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
   const newRemainingCount = remainingQueue.filter(isNewCard).length;
   const learningRemainingCount = remainingQueue.filter(isLearningCard).length;
   const reviewRemainingCount = remainingQueue.filter(isReviewCard).length;
+
+  // Só depois de todos os hooks: os cards podem chegar depois da primeira renderização
+  if (totalCards === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center text-center p-10 gap-4 text-muted-foreground h-full">
+        <AlertCircle size={44} className="text-muted-foreground/60" />
+        <h3 className="font-bold text-lg text-foreground">Sem cartões para estudar</h3>
+        <p className="text-sm max-w-[280px]">Este deck não possui cartões pendentes de revisão para hoje.</p>
+        <Button className="bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer mt-2" onClick={onCancel}>
+          Voltar ao Dashboard
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full gap-5">
@@ -1217,13 +1222,13 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
                   </Button>
                   <h2 
                     className="font-extrabold text-2xl tracking-tight text-foreground leading-snug"
-                    dangerouslySetInnerHTML={{ __html: currentCard.front }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(currentCard.front) }}
                   />
                    {currentCard.context && (
                     <div 
                       className="text-sm text-muted-foreground font-medium italic p-3 bg-muted/30 border-l-2 border-primary rounded w-full leading-relaxed"
                       dangerouslySetInnerHTML={{
-                        __html: (() => {
+                        __html: sanitizeHtml((() => {
                           const plainFront = stripHtmlTags(currentCard.front).trim();
                           try {
                             return plainFront 
@@ -1232,7 +1237,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
                           } catch (e) {
                             return currentCard.context;
                           }
-                        })()
+                        })())
                       }}
                     />
                   )}
@@ -1276,11 +1281,11 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
             <div className="flex-1 flex flex-col justify-center items-center text-center gap-4">
               <span 
                 className="text-sm text-muted-foreground font-semibold tracking-wide"
-                dangerouslySetInnerHTML={{ __html: termText }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(termText) }}
               />
               <h3 
                 className="font-bold text-xl text-primary leading-snug"
-                dangerouslySetInnerHTML={{ __html: meaningText }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(meaningText) }}
               />
 
 
@@ -1365,7 +1370,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
                         <span className="font-bold text-amber-500 mr-1 select-none block mb-1.5 flex items-center gap-1">
                           💡 Dica IA / Explicação:
                         </span>
-                        <span dangerouslySetInnerHTML={{ __html: finalTip }} />
+                        <span dangerouslySetInnerHTML={{ __html: sanitizeHtml(finalTip) }} />
                       </div>
                     )}
                   </div>

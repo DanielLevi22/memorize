@@ -1,3 +1,4 @@
+import { todayLocalStr } from './localDate';
 import type { Card, Note } from '../types';
 import { classifyLocal } from './cefrClassifier';
 
@@ -170,7 +171,7 @@ export function syncNoteCards(
       toUpdate.push(updatedCard);
     } else {
       // Cria um novo cartão
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = todayLocalStr();
       const newCard: Card = {
         id: typeof crypto !== 'undefined' && crypto.randomUUID 
           ? crypto.randomUUID() 

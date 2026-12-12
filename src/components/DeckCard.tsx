@@ -1,3 +1,4 @@
+import { todayLocalStr } from '../utils/localDate';
 import React from 'react';
 import { BookOpen, Plus, Pencil, Trash2, Download } from 'lucide-react';
 import type { Deck, Card } from '../types';
@@ -23,7 +24,7 @@ export const DeckCard: React.FC<DeckCardProps> = ({
   onDeleteDeck,
   onExportDeck
 }) => {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = todayLocalStr();
 
   const deckCards = cards.filter(c => c.deckId === deck.id);
   

@@ -88,7 +88,7 @@ export const CardModal: React.FC<CardModalProps> = ({
   useEffect(() => {
     const loadNoteData = async () => {
       if (cardToEdit && isOpen) {
-        const note = await db.notes.get(cardToEdit.noteId);
+        const note = cardToEdit.noteId ? await db.notes.get(cardToEdit.noteId) : undefined;
         if (note) {
           setNoteType(note.type);
           const f = [...note.fields];
@@ -438,7 +438,7 @@ export const CardModal: React.FC<CardModalProps> = ({
       audioRef.current = null;
     }
     
-    let allTags = [...tagList];
+    const allTags = [...tagList];
     if (tagInput.trim()) {
       const pending = tagInput.trim().replace(/,/g, '').toLowerCase();
       if (pending && !allTags.includes(pending)) {

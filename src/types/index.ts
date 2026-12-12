@@ -148,6 +148,7 @@ export interface DeckPreset {
 
   // FSRS
   fsrsEnabled: boolean;
+  fsrsWeights?: number[]; // Pesos calibrados com o histórico do usuário (ausente = padrão)
 
   // Avançado
   maxInterval: number;
@@ -156,6 +157,8 @@ export interface DeckPreset {
   intervalModifier: number;
   hardInterval: number;
   lapseMultiplier: number;
+
+  updatedAt?: number; // Ausente em presets antigos; usado para resolver conflitos na sincronização
 }
 
 /** Um texto/lição de leitura importado ou transcrição */
@@ -277,6 +280,21 @@ export interface AiTranscriptionProgress {
   lines: TranscriptionLine[];
 }
 
+export type TrackMediaField = 'audioFile' | 'instrumentalFile' | 'vocalFile';
+
+/** Descreve um arquivo de áudio sem carregar seu conteúdo. */
+export interface MediaInfo {
+  size: number;
+  type: string;
+}
+
+/** Registro de exclusão, para que a sincronização não ressuscite o item. */
+export interface Deletion {
+  key: string; // `${table}:${id}`
+  deletedAt: number;
+  revivedAt?: number; // Quando o item foi restaurado de um backup: anula exclusões anteriores
+}
+
 export interface AudioTrack {
   id: string; // UUID
   playlistId: string; // ID da playlist correspondente
@@ -289,6 +307,7 @@ export interface AudioTrack {
   transcriptionLines?: TranscriptionLine[]; // Legado: Linhas sincronizadas de texto/transcrição
   textId?: string; // ID do recurso de texto correspondente na tabela 'texts'
   aiTranscriptionProgress?: AiTranscriptionProgress; // Progresso da transcrição por IA
+  pendingMedia?: Partial<Record<TrackMediaField, MediaInfo>>; // Áudios que ainda faltam baixar da nuvem
   createdAt: number;
   updatedAt: number;
 }
@@ -354,3 +373,8 @@ export interface MinedSentence {
 }
 
 
+
+/** Abas principais do aplicativo. */
+export type AppTab =
+  | 'today' | 'dashboard' | 'stats' | 'cards' | 'profile' | 'settings' | 'history' | 'reading' | 'guide'
+  | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke' | 'library' | 'mining';

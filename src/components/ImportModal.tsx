@@ -1,7 +1,9 @@
+import { toLocalDateStr, todayLocalStr } from '../utils/localDate';
 import React, { useState, useEffect } from 'react';
 import type { Deck, Card } from '../types';
 import { db } from '../db/db';
 import { parseCSV } from '../utils/csv';
+import { restoreBackup } from '../utils/sync';
 import { classifyLocal } from '../utils/cefrClassifier';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from './ui/dialog';
 import { Button } from './ui/button';
@@ -200,7 +202,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         const values = queryResult[0].values;
         const rows: string[][] = [];
         const audioMap: { [rowIdx: number]: string } = {};
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = todayLocalStr();
 
         values.forEach((val: any, rIdx: number) => {
           const flds = val[0] as string;
@@ -233,10 +235,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           let dueDateStr = todayStr;
           if (ivl > 0) {
             if (due > 1000000000) {
-              dueDateStr = new Date(due * 1000).toISOString().split('T')[0];
+              dueDateStr = toLocalDateStr(new Date(due * 1000));
             } else {
               const dueTimeMs = (crt + (due * 86400)) * 1000;
-              dueDateStr = new Date(dueTimeMs).toISOString().split('T')[0];
+              dueDateStr = toLocalDateStr(new Date(dueTimeMs));
             }
           }
 
@@ -347,7 +349,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     try {
       setIsImporting(true);
       let targetDeckId = '';
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = todayLocalStr();
 
       if (importDestinationMode === 'create') {
         const deckNameClean = newDeckName.trim();
@@ -359,7 +361,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
         const newDeck: Deck = {
           id: crypto.randomUUID(),
-          name: '📚 ' + deckNameClean.replace(/^[📚📁]\s*/, ''),
+          name: '📚 ' + deckNameClean.replace(/^[📚📁]\s*/u, ''),
           description: newDeckDesc.trim() || (isApkg ? 'Importado via Anki (.apkg).' : 'Importado via planilha/Anki.'),
           createdAt: Date.now(),
           updatedAt: Date.now()
@@ -499,58 +501,21 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         throw new Error('Formato inválido. Chaves "decks" e "cards" são necessárias.');
       }
 
-      // Adiciona decks
-      for (const deck of backup.decks) {
-        const exists = await db.decks.get(deck.id);
-        if (exists) {
-          await db.decks.put(deck);
-        } else {
-          await db.decks.add(deck);
-        }
-      }
-
-      // Adiciona cards (convertendo Base64 de volta para Blob)
-      for (const card of backup.cards) {
-        let audioBlob: Blob | undefined = undefined;
-        if (card.audioBase64) {
-          const res = await fetch(card.audioBase64);
-          audioBlob = await res.blob();
-        }
-
-        const cardData: Card = {
-          id: card.id,
-          deckId: card.deckId,
-          front: card.front,
-          back: card.back,
-          context: card.context || '',
-          audio: audioBlob,
-          cefrLevel: card.cefrLevel || classifyLocal(card.front) || undefined,
-          interval: typeof card.interval === 'number' ? card.interval : 0,
-          ease: typeof card.ease === 'number' ? card.ease : 2.5,
-          repetitions: typeof card.repetitions === 'number' ? card.repetitions : 0,
-          lapses: typeof card.lapses === 'number' ? card.lapses : 0,
-          dueDate: card.dueDate,
-          createdAt: card.createdAt || Date.now(),
-          updatedAt: card.updatedAt || Date.now()
-        };
-
-        const exists = await db.cards.get(card.id);
-        if (exists) {
-          await db.cards.put(cardData);
-        } else {
-          await db.cards.add(cardData);
-        }
-      }
-
-      // Opcional: Adiciona histórico de revisões
-      if (backup.revisions) {
-        for (const rev of backup.revisions) {
-          const exists = await db.revisions.get(rev.id);
-          if (!exists) {
-            await db.revisions.add(rev);
-          }
-        }
-      }
+      // Arquivos antigos ou editados à mão podem não ter todos os campos do card
+      const now = Date.now();
+      const cards = backup.cards.map((card: Partial<Card>) => ({
+        context: '',
+        interval: 0,
+        ease: 2.5,
+        repetitions: 0,
+        lapses: 0,
+        dueDate: todayLocalStr(),
+        createdAt: now,
+        updatedAt: now,
+        ...card,
+        cefrLevel: card.cefrLevel || classifyLocal(card.front || '') || undefined
+      }));
+      await restoreBackup({ ...backup, cards });
 
       toast.success('Backup completo restaurado com sucesso!');
       onClose();

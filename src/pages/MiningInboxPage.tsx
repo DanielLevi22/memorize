@@ -609,7 +609,7 @@ export function MiningInboxPage({
     setExportTheme('');
     
     const todayStr = new Date().toLocaleDateString('pt-BR');
-    let defaultTitle = `Mineração - ${todayStr}`;
+    const defaultTitle = `Mineração - ${todayStr}`;
     setNewTextTitle(defaultTitle);
 
     const defaultCollId = collections.length > 0 ? '' : 'new_collection';
@@ -778,7 +778,7 @@ export function MiningInboxPage({
     setExportTheme('');
     
     const todayStr = new Date().toLocaleDateString('pt-BR');
-    let defaultTitle = `Mineração - ${todayStr}`;
+    const defaultTitle = `Mineração - ${todayStr}`;
     setNewTextTitle(defaultTitle);
 
     const defaultCollId = collections.length > 0 ? '' : 'new_collection';

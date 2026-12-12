@@ -1,5 +1,6 @@
 // Utilitários de Integração com Google Drive REST API v3 usando Google Identity Services (GIS)
 import type { EncryptedEnvelope } from './crypto';
+import type { MediaStore } from './mediaSync';
 
 let scriptLoadedPromise: Promise<void> | null = null;
 
@@ -190,6 +191,60 @@ export async function updateBackupFile(
     console.error('Erro ao atualizar arquivo no Drive:', errorDetails);
     throw new Error('Falha ao atualizar dados de sincronização no Google Drive.');
   }
+}
+
+/** Armazena no Drive do usuário os áudios cifrados das faixas. */
+export function createDriveMediaStore(accessToken: string): MediaStore {
+  const request = async (url: string, init: RequestInit = {}): Promise<Response> => {
+    const response = await fetch(url, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${accessToken}` }
+    });
+    if (!response.ok) throw new Error(`Google Drive respondeu ${response.status}`);
+    return response;
+  };
+  const filesUrl = 'https://www.googleapis.com/drive/v3/files';
+
+  return {
+    async list(prefix) {
+      const found = new Map<string, string>();
+      let pageToken = '';
+      do {
+        const params = new URLSearchParams({
+          q: `name contains '${prefix}' and trashed = false`,
+          fields: 'nextPageToken,files(id,name)',
+          pageSize: '1000',
+          ...(pageToken ? { pageToken } : {})
+        });
+        const page = await (await request(`${filesUrl}?${params}`)).json();
+        for (const file of page.files ?? []) {
+          if (file.name.startsWith(prefix)) found.set(file.name, file.id);
+        }
+        pageToken = page.nextPageToken ?? '';
+      } while (pageToken);
+      return found;
+    },
+
+    async upload(name, content) {
+      // Envio retomável: o multipart simples é limitado a 5 MB, menos que uma música comum
+      const session = await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({ name, mimeType: 'application/octet-stream' })
+      });
+      const uploadUrl = session.headers.get('Location');
+      if (!uploadUrl) throw new Error('O Google Drive não iniciou o envio do áudio.');
+      await request(uploadUrl, { method: 'PUT', body: content });
+    },
+
+    async download(id) {
+      return (await request(`${filesUrl}/${id}?alt=media`)).blob();
+    },
+
+    async remove(id) {
+      await request(`${filesUrl}/${id}`, { method: 'DELETE' });
+    }
+  };
 }
 
 /**

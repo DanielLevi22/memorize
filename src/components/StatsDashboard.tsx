@@ -1,3 +1,4 @@
+import { toLocalDateStr, todayLocalStr } from '../utils/localDate';
 import { useState, useMemo, useEffect } from 'react';
 import { 
   BarChart, Bar, Line, XAxis, YAxis, CartesianGrid, 
@@ -56,7 +57,7 @@ export function StatsDashboard({ decks = [], cards = [], revisions = [], minedSe
   const [addedPeriod, setAddedPeriod] = useState<'1m' | '3m' | '1y' | 'all'>('1m');
   const [minedPeriod, setMinedPeriod] = useState<'day' | 'week' | 'month' | 'year'>('day');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = todayLocalStr();
 
   // --- FILTRAGEM DOS DADOS ---
   // 1. Filtrar Cartões por Deck Selecionado
@@ -145,7 +146,7 @@ export function StatsDashboard({ decks = [], cards = [], revisions = [], minedSe
     for (let i = 0; i < daysLimit; i++) {
       const nextDate = new Date(today);
       nextDate.setDate(today.getDate() + i);
-      const nextDateStr = nextDate.toISOString().split('T')[0];
+      const nextDateStr = toLocalDateStr(nextDate);
       counts[nextDateStr] = 0;
       datesList.push(nextDateStr);
     }
@@ -254,7 +255,7 @@ export function StatsDashboard({ decks = [], cards = [], revisions = [], minedSe
     for (let i = limitDays - 1; i >= 0; i--) {
       const prevDate = new Date(today);
       prevDate.setDate(today.getDate() - i);
-      const prevDateStr = prevDate.toISOString().split('T')[0];
+      const prevDateStr = toLocalDateStr(prevDate);
       counts[prevDateStr] = 0;
       times[prevDateStr] = 0;
       datesList.push(prevDateStr);
@@ -648,7 +649,7 @@ export function StatsDashboard({ decks = [], cards = [], revisions = [], minedSe
     for (let i = limitDays - 1; i >= 0; i--) {
       const prevDate = new Date(today);
       prevDate.setDate(today.getDate() - i);
-      const prevDateStr = prevDate.toISOString().split('T')[0];
+      const prevDateStr = toLocalDateStr(prevDate);
       counts[prevDateStr] = 0;
       datesList.push(prevDateStr);
     }
