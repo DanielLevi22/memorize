@@ -19,3 +19,6 @@ export interface FeedbackBalloon {
   colorClass: string;
   xOffset: number;
 }
+
+/** Como a letra aparece no estúdio. */
+export type LyricsViewMode = 'normal' | 'reading' | 'playback' | 'pronunciation';

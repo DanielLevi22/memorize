@@ -176,7 +176,7 @@ export interface TextResource {
   lastLineIndex?: number;       // Última linha lida/ativa (para auto-bookmark)
   collectionId?: string;        // ID da coleção/pasta à qual o texto pertence
   cefrLevel?: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'; // Nível CEFR associado ao texto
-  category?: 'movie' | 'series' | 'random';
+  category?: 'movie' | 'series' | 'music' | 'random';
   theme?: string;
   createdAt: number;            // timestamp MS
   updatedAt: number;            // timestamp MS

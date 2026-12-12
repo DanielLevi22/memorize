@@ -1,12 +1,13 @@
 import type React from 'react';
-import { FileText, Music, Mic, Ear } from 'lucide-react';
+import { BookOpen, FileText, Music, Mic, Ear } from 'lucide-react';
 import type { TranscriptionLine, AudioTrack } from '../../types';
+import type { LyricsViewMode } from './types';
 
 interface PracticeModeBarProps {
-  setTranscriptionViewMode: React.Dispatch<React.SetStateAction<"normal" | "playback" | "pronunciation">>;
+  setTranscriptionViewMode: React.Dispatch<React.SetStateAction<LyricsViewMode>>;
   stopSpeechRecognition: () => void;
   setIsEditingLyrics: React.Dispatch<React.SetStateAction<boolean>>;
-  transcriptionViewMode: "normal" | "playback" | "pronunciation";
+  transcriptionViewMode: LyricsViewMode;
   isEditingLyrics: boolean;
   displayedLines: { id: any; text: any; translation: any; startTime: any; endTime: any; difficulty: any; words: any; }[] | TranscriptionLine[];
   activeTrack: AudioTrack;
@@ -29,7 +30,7 @@ export const PracticeModeBar: React.FC<PracticeModeBarProps> = ({
   setIsShadowingOpen,
 }) => {
   return (
-    <div className="flex flex-wrap items-center gap-1.5 bg-muted/40 border border-border/30 rounded-xl p-1 shrink-0">
+    <div className="flex flex-wrap items-center gap-1.5 bg-muted/40 border border-border/30 rounded-xl p-1 max-w-full">
       <button
         type="button"
         onClick={() => {
@@ -45,6 +46,23 @@ export const PracticeModeBar: React.FC<PracticeModeBarProps> = ({
       >
         <FileText size={12} />
         <span>Padrão</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setTranscriptionViewMode('reading');
+          stopSpeechRecognition();
+          setIsEditingLyrics(false);
+        }}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+          transcriptionViewMode === 'reading' && !isEditingLyrics
+            ? 'bg-primary text-primary-foreground shadow-sm'
+            : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
+        }`}
+      >
+        <BookOpen size={12} />
+        <span>Leitura</span>
       </button>
 
       <button

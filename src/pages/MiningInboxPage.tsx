@@ -5,7 +5,7 @@ import type { MiningItem, TextResource, TextLine } from '../types';
 import { 
   Camera, Mic, FileText, Check, Trash, RefreshCw, 
   Square, BookOpen, Sparkles, AlertCircle, 
-  ChevronDown, PlusCircle, Bot, Tag,
+  PlusCircle, Bot, Tag,
   X, FileSpreadsheet, Loader2, Eye, EyeOff,
   Upload
 } from 'lucide-react';
@@ -14,6 +14,8 @@ import { encryptData, decryptData } from '../utils/crypto';
 import { findBackupFile, downloadBackupFile, createBackupFile, updateBackupFile, requestAccessToken } from '../utils/drive';
 import { exportMiningDatabase, mergeMiningSync } from '../utils/sync';
 import { translateWithMyMemory } from '../utils/readingProcessor';
+import { appendLines, resolveCollection, type ReadingDestination } from '../utils/readingExport';
+import { ExportToReadingModal } from '../components/ExportToReadingModal';
 import { Checkbox } from '../components/ui/checkbox';
 import { useAI } from '../services/ai/AIContext';
 import { GeminiProvider } from '../services/ai/providers/gemini';
@@ -61,14 +63,6 @@ export function MiningInboxPage({
 
   // Export Modal states
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
-  const [exportActionType, setExportActionType] = useState<'create' | 'append'>('create');
-  const [newTextTitle, setNewTextTitle] = useState('');
-  const [selectedCollectionId, setSelectedCollectionId] = useState('');
-  const [selectedTextId, setSelectedTextId] = useState('');
-
-  const [newCollectionName, setNewCollectionName] = useState('');
-  const [exportCategory, setExportCategory] = useState<'movie' | 'series' | 'random'>('series');
-  const [exportTheme, setExportTheme] = useState('');
   const [zoomedImageUrl, setZoomedImageUrl] = useState<string | null>(null);
   const [editingCardIds, setEditingCardIds] = useState<Record<string, boolean>>({});
   
@@ -87,8 +81,6 @@ export function MiningInboxPage({
   };
 
   // Query Reading Collections, and Mining Items
-  const collections = useLiveQuery(() => db.readingCollections.toArray()) || [];
-  const existingTexts = useLiveQuery(() => db.texts.where('type').equals('reading').toArray()) || [];
   const pendingItems = useLiveQuery(() => 
     miningDb.miningItems
       .where('status')
@@ -605,18 +597,6 @@ export function MiningInboxPage({
   // --- APPROVAL / DISCARD HANDLERS ---
   const handleSingleExport = (item: MiningItem) => {
     setSelectedItemIds({ [item.id]: true });
-    setExportActionType('create');
-    setExportCategory('series');
-    setExportTheme('');
-    
-    const todayStr = new Date().toLocaleDateString('pt-BR');
-    const defaultTitle = `Mineração - ${todayStr}`;
-    setNewTextTitle(defaultTitle);
-
-    const defaultCollId = collections.length > 0 ? '' : 'new_collection';
-    setSelectedCollectionId(defaultCollId);
-    setSelectedTextId(existingTexts[0]?.id || '');
-    setNewCollectionName('');
     setIsExportModalOpen(true);
   };
 
@@ -774,125 +754,23 @@ export function MiningInboxPage({
       return;
     }
 
-    setExportActionType('create');
-    setExportCategory('series');
-    setExportTheme('');
-    
-    const todayStr = new Date().toLocaleDateString('pt-BR');
-    const defaultTitle = `Mineração - ${todayStr}`;
-    setNewTextTitle(defaultTitle);
-
-    const defaultCollId = collections.length > 0 ? '' : 'new_collection';
-    setSelectedCollectionId(defaultCollId);
-    setSelectedTextId(existingTexts[0]?.id || '');
-    setNewCollectionName('');
     setIsExportModalOpen(true);
   };
 
-  // --- CREATE NEW COLLECTION SUB-FLOW ---
-  const handleCreateCollection = async () => {
-    if (!newCollectionName.trim()) {
-      toast.error('Insira o nome da nova pasta.');
-      return '';
-    }
-
-    const newId = crypto.randomUUID();
-    await db.readingCollections.add({
-      id: newId,
-      title: newCollectionName.trim(),
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    });
-
-    toast.success(`Pasta "${newCollectionName.trim()}" criada com sucesso!`);
-    setSelectedCollectionId(newId);
-    setNewCollectionName('');
-    return newId;
-  };
-
-  // Handle collection change in modal
-  const handleCollectionChange = (collId: string) => {
-    setSelectedCollectionId(collId);
-    
-    if (collId === 'new_collection') {
-      setSelectedTextId('new_text');
-      setExportActionType('create');
-    } else if (collId) {
-      const textsInColl = existingTexts.filter(t => t.collectionId === collId);
-      if (textsInColl.length === 0) {
-        setSelectedTextId('new_text');
-        setExportActionType('create');
-      } else {
-        setSelectedTextId('');
-      }
-    } else {
-      setSelectedTextId('');
-    }
-  };
-
-  const handleTextChange = (textId: string) => {
-    setSelectedTextId(textId);
-    if (textId === 'new_text') {
-      setExportActionType('create');
-    } else if (textId) {
-      setExportActionType('append');
-    }
-  };
-
   // --- RUN BULK EXPORT TO TEXTS ---
-  const handleRunExport = async () => {
+  const handleRunExport = (destination: ReadingDestination) => {
     const selectedIds = Object.keys(selectedItemIds).filter(id => selectedItemIds[id]);
     const selectedList = pendingItems?.filter(i => selectedIds.includes(i.id) && !!i.originalText) || [];
 
     if (selectedList.length === 0) return;
 
-    // Validações iniciais
-    let targetTextName = '';
-    if (exportActionType === 'create') {
-      if (!newTextTitle.trim()) {
-        toast.error('Insira o título do texto.');
-        return;
-      }
-      targetTextName = newTextTitle.trim();
-
-      if (selectedCollectionId === 'new_collection' && !newCollectionName.trim()) {
-        toast.error('Insira o nome da nova pasta para o texto.');
-        return;
-      }
-      if (selectedCollectionId !== 'new_collection' && !selectedCollectionId) {
-        toast.error('Selecione uma pasta para salvar o texto.');
-        return;
-      }
-    } else {
-      if (!selectedTextId) {
-        toast.error('Selecione o texto de destino.');
-        return;
-      }
-      const targetText = existingTexts.find(t => t.id === selectedTextId);
-      if (!targetText) {
-        toast.error('Texto de destino não encontrado.');
-        return;
-      }
-      targetTextName = targetText.title;
-    }
-
     setConfirmExportData({
-      targetTextName,
+      targetTextName: destination.title,
       action: async () => {
         setIsConfirmExportOpen(false);
         setIsExportModalOpen(false);
         
         try {
-          let finalCollectionId = selectedCollectionId;
-          
-          if (exportActionType === 'create') {
-            if (selectedCollectionId === 'new_collection') {
-              const id = await handleCreateCollection();
-              if (!id) return;
-              finalCollectionId = id;
-            }
-          }
-
           // Compile lines
           const textLines: TextLine[] = selectedList.map(item => {
             const editing = editingFields[item.id] || {};
@@ -916,7 +794,7 @@ export function MiningInboxPage({
             } as any;
           });
 
-          if (exportActionType === 'create') {
+          if (!destination.textId) {
             const newTextId = crypto.randomUUID();
             const fullOriginal = selectedList.map(item => {
               const editing = editingFields[item.id] || {};
@@ -932,16 +810,16 @@ export function MiningInboxPage({
 
             const newTextResource: TextResource = {
               id: newTextId,
-              title: newTextTitle.trim(),
+              title: destination.title,
               description: `Texto importado da Fila de Mineração em ${new Date().toLocaleDateString('pt-BR')}`,
               type: 'reading',
               showInReadings: true,
               fullTextOriginal: fullOriginal,
               fullTextTranslated: fullTranslated,
               lines: textLines,
-              collectionId: finalCollectionId ? finalCollectionId : undefined,
-              category: exportCategory,
-              theme: exportTheme.trim() ? exportTheme.trim() : undefined,
+              collectionId: await resolveCollection(destination),
+              category: destination.category,
+              theme: destination.theme,
               createdAt: Date.now(),
               updatedAt: Date.now()
             };
@@ -949,35 +827,8 @@ export function MiningInboxPage({
             await db.texts.add(newTextResource);
             toast.success('Novo texto de leitura criado com sucesso!');
           } else {
-            // APPEND to existing text
-            const targetText = await db.texts.get(selectedTextId);
-            if (!targetText) {
-              toast.error('Texto de destino não encontrado.');
-              return;
-            }
-
-            const appendedLines = [...(targetText.lines || []), ...textLines];
-            const newOriginals = selectedList.map(item => {
-              const editing = editingFields[item.id] || {};
-              const val = editing.originalText !== undefined ? editing.originalText : item.originalText || '';
-              return String(val);
-            }).join('\n');
-            const newTranslations = selectedList.map(item => {
-              const editing = editingFields[item.id] || {};
-              const val = editing.translation !== undefined ? editing.translation : item.translation || '';
-              return String(val);
-            }).join('\n');
-
-            const updatedText: TextResource = {
-              ...targetText,
-              lines: appendedLines,
-              fullTextOriginal: ((targetText.fullTextOriginal || '') + '\n' + newOriginals).trim(),
-              fullTextTranslated: ((targetText.fullTextTranslated || '') + '\n' + newTranslations).trim(),
-              updatedAt: Date.now()
-            };
-
-            await db.texts.put(updatedText);
-            toast.success(`Frases anexadas ao texto "${targetText.title}"!`);
+            await appendLines(destination.textId, textLines);
+            toast.success(`Frases anexadas ao texto "${destination.title}"!`);
           }
 
           // Delete from mining queue, log to history in main db, and record tombstone
@@ -1666,175 +1517,15 @@ export function MiningInboxPage({
 
       {/* --- EXPORT TO READING DIALOG (MODAL) --- */}
       {isExportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-zinc-900 border border-zinc-800/80 w-full max-w-md max-h-full rounded-2xl shadow-2xl p-6 relative overflow-y-auto wrap-anywhere space-y-4 animate-in zoom-in-95 duration-200">
-            
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-zinc-800/40 pb-3">
-              <h3 className="text-sm font-extrabold text-foreground flex items-center gap-2 uppercase tracking-wide">
-                <FileSpreadsheet className="text-violet-400" size={18} />
-                <span>Exportar para Leitura</span>
-              </h3>
-              <button 
-                onClick={() => setIsExportModalOpen(false)}
-                className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-zinc-800 cursor-pointer transition-colors"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Content info */}
-            <div className="bg-zinc-950/45 border border-zinc-800/40 rounded-xl p-3.5 text-xs text-muted-foreground leading-relaxed font-medium">
-              Você está exportando <span className="font-extrabold text-foreground">{selectedCount} frase(s)</span> para o módulo de leitura.
-            </div>
-
-            {/* Action options */}
-            <div className="space-y-4">
-              
-              {/* Folder Selector */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-zinc-400 tracking-wider uppercase">Pasta de Destino (Coleção)</label>
-                <div className="relative">
-                  <select
-                    value={selectedCollectionId}
-                    onChange={(e) => handleCollectionChange(e.target.value)}
-                    className="w-full appearance-none bg-zinc-950/45 border border-zinc-800/80 text-foreground text-sm rounded-xl pl-3.5 pr-10 py-2.5 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15 cursor-pointer transition-all font-semibold"
-                  >
-                    <option value="" disabled>-- Selecione uma Pasta --</option>
-                    <option value="new_collection">+ Criar Nova Pasta...</option>
-                    {collections.map(c => (
-                      <option key={c.id} value={c.id}>
-                        📁 {c.title}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" size={14} />
-                </div>
-
-                {selectedCollectionId === 'new_collection' && (
-                  <div className="pt-1.5 animate-in fade-in slide-in-from-top-1 duration-200">
-                    <input
-                      type="text"
-                      value={newCollectionName}
-                      onChange={(e) => setNewCollectionName(e.target.value)}
-                      placeholder="Nome da Nova Pasta (ex: The Boys)..."
-                      className="w-full rounded-xl border border-zinc-800/80 bg-zinc-950/45 px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15 placeholder:text-muted-foreground/30 font-semibold transition-all"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Text Selector (Visible when a folder is selected or being created) */}
-              {selectedCollectionId && (
-                <div className="space-y-4 pt-1 animate-in fade-in slide-in-from-top-2 duration-300">
-                  
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-400 tracking-wider uppercase">Texto de Destino</label>
-                    <div className="relative">
-                      <select
-                        value={selectedTextId}
-                        onChange={(e) => handleTextChange(e.target.value)}
-                        className="w-full appearance-none bg-zinc-950/45 border border-zinc-800/80 text-foreground text-sm rounded-xl pl-3.5 pr-10 py-2.5 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15 cursor-pointer transition-all font-semibold"
-                      >
-                        {selectedCollectionId === 'new_collection' ? (
-                          <option value="new_text">+ Criar Novo Texto...</option>
-                        ) : (
-                          <>
-                            <option value="" disabled>-- Selecione um Texto --</option>
-                            <option value="new_text">+ Criar Novo Texto...</option>
-                            {existingTexts
-                              .filter(t => t.collectionId === selectedCollectionId)
-                              .map(t => (
-                                <option key={t.id} value={t.id}>
-                                  📖 {t.title} {t.theme ? `(#${t.theme})` : ''}
-                                </option>
-                              ))
-                            }
-                          </>
-                        )}
-                      </select>
-                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" size={14} />
-                    </div>
-                  </div>
-
-                  {/* New Text Inputs (Visible if creating new text) */}
-                  {selectedTextId === 'new_text' && (
-                    <div className="space-y-4 p-3.5 bg-zinc-950/20 border border-zinc-800/40 rounded-2xl animate-in fade-in slide-in-from-top-1.5 duration-200">
-                      
-                      {/* Título do Novo Texto */}
-                      <div className="space-y-1.5">
-                        <label className="text-[10px] font-bold text-muted-foreground tracking-wider uppercase">Título do Novo Texto</label>
-                        <input
-                          type="text"
-                          value={newTextTitle}
-                          onChange={(e) => setNewTextTitle(e.target.value)}
-                          placeholder="Ex: ep 1"
-                          className="w-full rounded-xl border border-zinc-800/80 bg-zinc-950/45 px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15 placeholder:text-muted-foreground/30 font-semibold transition-all"
-                        />
-                      </div>
-
-                      {/* Category & Theme Review */}
-                      <div className="grid grid-cols-2 gap-3 pt-1">
-                        <div className="space-y-1.5">
-                          <label className="text-[10px] font-bold text-muted-foreground tracking-wider uppercase">Classificação</label>
-                          <div className="relative">
-                            <select
-                              value={exportCategory}
-                              onChange={(e) => setExportCategory(e.target.value as any)}
-                              className="w-full appearance-none bg-zinc-950/45 border border-zinc-800/80 text-foreground text-xs rounded-xl pl-3.5 pr-8 py-2 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15 cursor-pointer transition-all font-semibold"
-                            >
-                              <option value="series">📺 Seriado</option>
-                              <option value="movie">🎬 Filme</option>
-                              <option value="random">🔀 Aleatório</option>
-                            </select>
-                            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" size={12} />
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="text-[10px] font-bold text-muted-foreground tracking-wider uppercase">Tema do Texto</label>
-                          <input
-                            list="export-themes-list"
-                            type="text"
-                            value={exportTheme}
-                            onChange={(e) => setExportTheme(e.target.value)}
-                            placeholder="Opcional..."
-                            className="w-full rounded-xl border border-zinc-800/80 bg-zinc-950/45 px-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15 placeholder:text-muted-foreground/30 font-semibold transition-all"
-                          />
-                          <datalist id="export-themes-list">
-                            {themeSuggestions.map(t => <option key={t} value={t} />)}
-                          </datalist>
-                        </div>
-                      </div>
-
-                    </div>
-                  )}
-
-                </div>
-              )}
-
-            </div>
-
-            {/* Footer buttons */}
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-800/40">
-              <button
-                onClick={() => setIsExportModalOpen(false)}
-                className="px-4 py-2 border border-zinc-800 rounded-xl text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleRunExport}
-                disabled={!selectedCollectionId || !selectedTextId || (selectedCollectionId === 'new_collection' && !newCollectionName.trim()) || (selectedTextId === 'new_text' && !newTextTitle.trim())}
-                className="px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-extrabold rounded-xl text-xs flex items-center gap-1.5 shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors border-none"
-              >
-                <Check size={14} />
-                <span>Confirmar e Enviar</span>
-              </button>
-            </div>
-
-          </div>
-        </div>
+        <ExportToReadingModal
+          onClose={() => setIsExportModalOpen(false)}
+          onConfirm={handleRunExport}
+          defaultTitle={`Mineração - ${new Date().toLocaleDateString('pt-BR')}`}
+          defaultCategory="series"
+          themeSuggestions={themeSuggestions}
+        >
+          Você está exportando <span className="font-extrabold text-foreground">{selectedCount} frase(s)</span> para o módulo de leitura.
+        </ExportToReadingModal>
       )}
 
       {/* Password Modal */}

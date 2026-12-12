@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles, ArrowLeft, Languages, Music, Settings2, Save } from 'lucide-react';
 import { db } from '../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { Playlist, AudioTrack, TranscriptionLine, ReadingCollection, WordTiming } from '../types';
+import type { Playlist, AudioTrack, TranscriptionLine, TextLine, TextResource, WordTiming } from '../types';
 import { Card as ShadcnCard } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
@@ -36,8 +36,11 @@ import { ManualLyricsSource } from '../components/karaoke/ManualLyricsSource';
 import { PlaybackOptions } from '../components/karaoke/PlaybackOptions';
 import { PracticeModeBar } from '../components/karaoke/PracticeModeBar';
 import { PronunciationPanel } from '../components/karaoke/PronunciationPanel';
-import { ReadingFolderDialog } from '../components/karaoke/ReadingFolderDialog';
+import { ExportToReadingModal } from '../components/ExportToReadingModal';
+import { appendLines, resolveCollection, translateInBackground, type ReadingDestination } from '../utils/readingExport';
 import { RestartSyncDialog } from '../components/karaoke/RestartSyncDialog';
+import { ReadingLyrics } from '../components/karaoke/ReadingLyrics';
+import type { LyricsViewMode } from '../components/karaoke/types';
 import { StudioActions } from '../components/karaoke/StudioActions';
 import { StudioTabs } from '../components/karaoke/StudioTabs';
 import { SyncInstructionsDialog } from '../components/karaoke/SyncInstructionsDialog';
@@ -78,11 +81,8 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
     return await db.texts.get(activeTrack.textId);
   }, [activeTrack?.textId]);
 
-  // Folder selection modal states for readings visibility
-  const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
-  const [availableFolders, setAvailableFolders] = useState<ReadingCollection[]>([]);
-  const [selectedFolderId, setSelectedFolderId] = useState<string>('loose');
-  const [newFolderName, setNewFolderName] = useState<string>('');
+  // Letra a exportar para a Leitura; o modal fica aberto enquanto houver uma
+  const [linesToExport, setLinesToExport] = useState<TextLine[] | null>(null);
 
   // Player States
   const [isPlaying, setIsPlaying] = useState(false);
@@ -98,7 +98,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
   const [isDictationMode, setIsDictationMode] = useState(false);
   const [activeLineIdx, setActiveLineIdx] = useState(-1);
   const [isShadowingOpen, setIsShadowingOpen] = useState(false);
-  const [transcriptionViewMode, setTranscriptionViewMode] = useState<'normal' | 'playback' | 'pronunciation'>('normal');
+  const [transcriptionViewMode, setTranscriptionViewMode] = useState<LyricsViewMode>('normal');
 
   // Lyrics editor states
   const [isEditingLyrics, setIsEditingLyrics] = useState(false);
@@ -443,7 +443,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
         behavior: 'smooth'
       });
     }
-  }, [activeLineIdx]);
+  }, [activeLineIdx, transcriptionViewMode]);
 
   // Reset speech states when active line changes
   useEffect(() => {
@@ -1496,7 +1496,8 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
       } else {
         const existingText = await db.texts.get(textId);
         await db.texts.update(textId, {
-          title: activeTrack.title,
+          // Na Leitura, vale o título escolhido ao importar
+          title: existingText?.showInReadings ? existingText.title : activeTrack.title,
           fullTextOriginal: sortedLines.map(l => l.text).join('\n'),
           fullTextTranslated: sortedLines.map(l => l.translation || '').join('\n'),
           lines: sortedLines.map(l => {
@@ -1579,114 +1580,113 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
     }
   };
 
-  const handleToggleReadingVisibility = async () => {
-    if (!activeTrack) return;
-    
-    const textId = activeTrack.textId;
-    let isVisible = false;
+  /** A letra da faixa: a salva, ou a que está na tela ou no editor. */
+  const getLyricLines = (): TextLine[] =>
+    activeReadingText?.lines ?? (isEditingLyrics ? handleLoadTextToTempLines() : displayedLines)
+      .map(l => ({
+        id: l.id,
+        original: l.text,
+        translated: l.translation || '',
+        highlights: [],
+        mastered: false,
+        startTime: l.startTime,
+        endTime: l.endTime,
+        words: l.words
+      }))
+      .sort((a, b) => a.startTime - b.startTime);
 
-    if (textId) {
-      const txt = await db.texts.get(textId);
-      if (txt) {
-        isVisible = !!txt.showInReadings;
-      }
+  /** Grava os dados do texto da faixa, criando-o com a letra se ainda não existir. */
+  const saveLyricsText = async (
+    track: AudioTrack,
+    lines: TextLine[],
+    details: Pick<TextResource, 'title' | 'showInReadings'> & Partial<TextResource>
+  ): Promise<string> => {
+    if (activeReadingText) {
+      await db.texts.update(activeReadingText.id, { ...details, updatedAt: Date.now() });
+      return activeReadingText.id;
     }
+    const textId = crypto.randomUUID();
+    await db.texts.add({
+      ...details,
+      id: textId,
+      description: `Letra/Transcrição de: ${track.title}`,
+      type: 'transcription',
+      fullTextOriginal: lines.map(l => l.original).join('\n'),
+      fullTextTranslated: lines.map(l => l.translated).join('\n'),
+      lines,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
+    await db.audioTracks.update(track.id, { textId, updatedAt: Date.now() });
+    const updatedTrack = { ...track, textId };
+    setActiveTrack(updatedTrack);
+    setAllTracks(prev => prev.map(t => t.id === track.id ? updatedTrack : t));
+    return textId;
+  };
 
-    if (isVisible) {
-      if (textId) {
-        await db.texts.update(textId, {
-          showInReadings: false,
-          updatedAt: Date.now()
-        });
-        toast.success('Esta letra agora está oculta nas Leituras 📖.');
-      }
-    } else {
-      const folders = await db.readingCollections.toArray();
-      setAvailableFolders(folders);
-      setSelectedFolderId('loose');
-      setNewFolderName('');
-      setIsFolderModalOpen(true);
+  const translateLyrics = (textId: string, lines: TextLine[]) =>
+    translateInBackground(textId, lines, (original, translated) => {
+      // O editor guarda uma cópia da letra: sem isto, salvar depois apagaria a tradução
+      setTempLines(prev => prev.map(l => l.text === original && !l.translation ? { ...l, translation: translated } : l));
+    });
+
+  const handleTranslateLyrics = async () => {
+    if (!activeTrack) return;
+    try {
+      const lines = getLyricLines();
+      const textId = activeReadingText?.id
+        ?? await saveLyricsText(activeTrack, lines, { title: activeTrack.title, showInReadings: false });
+      await translateLyrics(textId, lines);
+    } catch (err) {
+      console.error(err);
+      toast.error('Erro ao traduzir a letra.');
     }
   };
 
-  const handleConfirmFolderSelection = async () => {
+  const handleOpenReadingExport = () => {
     if (!activeTrack) return;
-    
-    let textId = activeTrack.textId;
-    const sortedLines = [...tempLines].sort((a, b) => a.startTime - b.startTime);
+    const lines = getLyricLines();
+    if (lines.length === 0) {
+      toast.error('Adicione a letra da música antes de importar para a Leitura.');
+      return;
+    }
+    setLinesToExport(lines);
+  };
+
+  const handleHideFromReadings = async () => {
+    if (!activeTrack?.textId) return;
+    await db.texts.update(activeTrack.textId, { showInReadings: false, updatedAt: Date.now() });
+    setLinesToExport(null);
+    toast.success('Esta letra agora está oculta nas Leituras 📖.');
+  };
+
+  const handleExportToReading = async (destination: ReadingDestination) => {
+    if (!activeTrack || !linesToExport) return;
 
     try {
-      let finalCollectionId: string | undefined = undefined;
-      
-      if (selectedFolderId === 'new') {
-        if (!newFolderName.trim()) {
-          toast.error('O nome da pasta é obrigatório para criar uma nova pasta.');
-          return;
-        }
-        const newCollId = typeof crypto !== 'undefined' && crypto.randomUUID
-          ? crypto.randomUUID()
-          : Math.random().toString(36).substring(2, 15);
-        
-        await db.readingCollections.add({
-          id: newCollId,
-          title: newFolderName.trim(),
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        });
-        finalCollectionId = newCollId;
-      } else if (selectedFolderId !== 'loose') {
-        finalCollectionId = selectedFolderId;
-      }
-
-      if (!textId) {
-        textId = typeof crypto !== 'undefined' && crypto.randomUUID 
-          ? crypto.randomUUID() 
-          : Math.random().toString(36).substring(2, 15);
-        
-        await db.texts.add({
-          id: textId,
-          title: activeTrack.title,
-          description: `Letra/Transcrição de: ${activeTrack.title}`,
-          type: 'transcription',
-          showInReadings: true,
-          fullTextOriginal: sortedLines.map(l => l.text).join('\n'),
-          fullTextTranslated: sortedLines.map(l => l.translation || '').join('\n'),
-          lines: sortedLines.map(l => ({
-            id: l.id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15)),
-            original: l.text,
-            translated: l.translation || '',
-            highlights: [],
-            mastered: false,
-            startTime: l.startTime,
-            endTime: l.endTime,
-            words: l.words
-          })),
-          collectionId: finalCollectionId,
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        });
-
-        await db.audioTracks.update(activeTrack.id, {
-          textId: textId,
-          updatedAt: Date.now()
-        });
-        
-        activeTrack.textId = textId;
-        const updatedTrack = { ...activeTrack, textId };
-        setActiveTrack(updatedTrack);
-        setAllTracks(prev => prev.map(t => t.id === activeTrack.id ? updatedTrack : t));
+      let textId = destination.textId;
+      if (textId) {
+        // Cópia das frases: os tempos só fazem sentido com o áudio desta faixa
+        await appendLines(textId, linesToExport.map(({ original, translated, highlights }) => ({
+          id: crypto.randomUUID(), original, translated, highlights, mastered: false
+        })));
       } else {
-        await db.texts.update(textId, {
-          showInReadings: true,
-          collectionId: finalCollectionId,
-          updatedAt: Date.now()
+        textId = await saveLyricsText(activeTrack, linesToExport, {
+          title: destination.title,
+          collectionId: await resolveCollection(destination),
+          category: destination.category,
+          theme: destination.theme,
+          showInReadings: true
         });
       }
 
-      setIsFolderModalOpen(false);
+      setLinesToExport(null);
+      toast.success(`Letra enviada para "${destination.title}" na Leitura!`);
+
+      void translateLyrics(textId, linesToExport);
     } catch (err) {
       console.error(err);
-      toast.error('Erro ao salvar pasta e visibilidade.');
+      toast.error('Erro ao enviar a letra para a Leitura.');
     }
   };
 
@@ -2365,7 +2365,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
             setTranscriptionTab={setTranscriptionTab}
             transcriptionTab={transcriptionTab}
             handleLoadTextToTempLines={handleLoadTextToTempLines}
-            handleToggleReadingVisibility={handleToggleReadingVisibility}
+            handleOpenReadingExport={handleOpenReadingExport}
             activeReadingText={activeReadingText}
           />
         )}
@@ -2604,7 +2604,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
                   isLoopingLine={isLoopingLine}
                   setIsDictationMode={setIsDictationMode}
                   isDictationMode={isDictationMode}
-                  handleToggleReadingVisibility={handleToggleReadingVisibility}
+                  handleOpenReadingExport={handleOpenReadingExport}
                   activeReadingText={activeReadingText}
                   setShowTranslation={setShowTranslation}
                   showTranslation={showTranslation}
@@ -2624,7 +2624,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
 
               {/* Barra de Seleção de Modos */}
               {!isEditingLyrics && (
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 pb-2 border-b border-border/20 shrink-0 relative z-10 animate-fadeIn">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-3 pb-2 border-b border-border/20 shrink-0 relative z-10 animate-fadeIn">
                   <PracticeModeBar
                     setTranscriptionViewMode={setTranscriptionViewMode}
                     stopSpeechRecognition={stopSpeechRecognition}
@@ -2681,7 +2681,16 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
                 <div className="absolute top-0 left-0 right-0 h-8 bg-gradient-to-b from-card/30 to-transparent pointer-events-none z-10" />
 
               <div ref={scrollContainerRef} className="flex-1 overflow-y-auto no-scrollbar px-6 space-y-5 pt-8 pb-36 select-none relative">
-                {displayedLines
+                {transcriptionViewMode === 'reading' ? (
+                  <ReadingLyrics
+                    lines={displayedLines}
+                    activeLineIdx={activeLineIdx}
+                    activeLineRef={activeLineRef}
+                    showTranslation={showTranslation}
+                    onPlayFrom={handleScrub}
+                    onTranslate={handleTranslateLyrics}
+                  />
+                ) : displayedLines
                   .map((line: any, idx: number) => ({ ...line, originalIdx: idx }))
                   .filter((line: any) => {
                     if (transcriptionViewMode === 'pronunciation') {
@@ -2977,17 +2986,30 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
         handleAlignOriginalLyricsOffline={handleAlignOriginalLyricsOffline}
       />
 
-      {/* Modal: Seleção de Pasta para Visibilidade nas Leituras */}
-      <ReadingFolderDialog
-        isFolderModalOpen={isFolderModalOpen}
-        setIsFolderModalOpen={setIsFolderModalOpen}
-        selectedFolderId={selectedFolderId}
-        setSelectedFolderId={setSelectedFolderId}
-        availableFolders={availableFolders}
-        newFolderName={newFolderName}
-        setNewFolderName={setNewFolderName}
-        handleConfirmFolderSelection={handleConfirmFolderSelection}
-      />
+      {linesToExport && activeTrack && (
+        <ExportToReadingModal
+          onClose={() => setLinesToExport(null)}
+          onConfirm={handleExportToReading}
+          defaultTitle={activeReadingText?.showInReadings ? activeReadingText.title : activeTrack.title}
+          defaultCategory={activeReadingText?.category ?? 'music'}
+          defaultTheme={activeReadingText?.theme}
+          defaultCollectionId={activeReadingText?.showInReadings ? activeReadingText.collectionId : undefined}
+          footerAction={activeReadingText?.showInReadings && (
+            <button
+              type="button"
+              onClick={handleHideFromReadings}
+              className="px-2 py-2 text-xs font-bold text-muted-foreground hover:text-destructive cursor-pointer transition-colors"
+            >
+              Ocultar das Leituras
+            </button>
+          )}
+        >
+          Você está exportando <span className="font-extrabold text-foreground">{linesToExport.length} frase(s)</span> de "{activeTrack.title}" para o módulo de leitura.
+          {linesToExport.some(l => !l.translated) && (
+            <> Sem tradução: {linesToExport.filter(l => !l.translated).length}, que o MyMemory traduz de graça em segundo plano.</>
+          )}
+        </ExportToReadingModal>
+      )}
 
       {isShadowingOpen && activeTrack && displayedLines.length > 0 && (
         <ShadowingDialog
