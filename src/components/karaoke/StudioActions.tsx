@@ -7,7 +7,7 @@ interface StudioActionsProps {
   isLoopingLine: boolean;
   setIsDictationMode: React.Dispatch<React.SetStateAction<boolean>>;
   isDictationMode: boolean;
-  handleToggleReadingVisibility: () => Promise<void>;
+  handleOpenReadingExport: () => void;
   activeReadingText: TextResource | null | undefined;
   setShowTranslation: React.Dispatch<React.SetStateAction<boolean>>;
   showTranslation: boolean;
@@ -30,7 +30,7 @@ export const StudioActions: React.FC<StudioActionsProps> = ({
   isLoopingLine,
   setIsDictationMode,
   isDictationMode,
-  handleToggleReadingVisibility,
+  handleOpenReadingExport,
   activeReadingText,
   setShowTranslation,
   showTranslation,
@@ -79,7 +79,7 @@ export const StudioActions: React.FC<StudioActionsProps> = ({
       {/* Importar para Leituras */}
       <button
         type="button"
-        onClick={handleToggleReadingVisibility}
+        onClick={handleOpenReadingExport}
         className={`p-1.5 rounded-xl border transition-colors cursor-pointer shadow-sm text-xs font-bold flex items-center gap-1.5 ${
           activeReadingText?.showInReadings
             ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-400 shadow-sm shadow-emerald-500/10'

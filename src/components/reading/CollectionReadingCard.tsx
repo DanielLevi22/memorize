@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Film, Tv, FileText, Pencil, Trash2, ChevronRight } from 'lucide-react';
+import { Film, Music, Tv, FileText, Pencil, Trash2, ChevronRight } from 'lucide-react';
 import type { TextResource } from '../../types';
 
 interface CollectionReadingCardProps {
@@ -36,6 +36,8 @@ export const CollectionReadingCard: React.FC<CollectionReadingCardProps> = ({
               <span title="Filme" className="inline-flex"><Film size={14} className="text-cyan-400 flex-shrink-0 animate-fadeIn" /></span>
             ) : reading.category === 'series' ? (
               <span title="Seriado" className="inline-flex"><Tv size={14} className="text-violet-400 flex-shrink-0 animate-fadeIn" /></span>
+            ) : reading.category === 'music' ? (
+              <span title="Música" className="inline-flex"><Music size={14} className="text-pink-400 flex-shrink-0 animate-fadeIn" /></span>
             ) : (
               <FileText size={14} className="text-primary flex-shrink-0" />
             )}

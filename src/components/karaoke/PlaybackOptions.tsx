@@ -1,9 +1,10 @@
 import type React from 'react';
 import { Headphones, Volume2, Sparkles } from 'lucide-react';
 import type { AudioTrack } from '../../types';
+import type { LyricsViewMode } from './types';
 
 interface PlaybackOptionsProps {
-  transcriptionViewMode: "normal" | "playback" | "pronunciation";
+  transcriptionViewMode: LyricsViewMode;
   toggleVocalReduction: (active: boolean) => void;
   isVocalReductionActive: boolean;
   activeTrack: AudioTrack;

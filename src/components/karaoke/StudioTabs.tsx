@@ -6,7 +6,7 @@ interface StudioTabsProps {
   setTranscriptionTab: React.Dispatch<React.SetStateAction<"view" | "sync" | "adjust">>;
   transcriptionTab: "view" | "sync" | "adjust";
   handleLoadTextToTempLines: () => TranscriptionLine[];
-  handleToggleReadingVisibility: () => Promise<void>;
+  handleOpenReadingExport: () => void;
   activeReadingText: TextResource | null | undefined;
 }
 
@@ -15,7 +15,7 @@ export const StudioTabs: React.FC<StudioTabsProps> = ({
   setTranscriptionTab,
   transcriptionTab,
   handleLoadTextToTempLines,
-  handleToggleReadingVisibility,
+  handleOpenReadingExport,
   activeReadingText,
 }) => {
   return (
@@ -50,10 +50,10 @@ export const StudioTabs: React.FC<StudioTabsProps> = ({
         </button>
       </div>
 
-      {/* Toggle Visibilidade nas Leituras */}
+      {/* Pasta e visibilidade nas Leituras */}
       <button
         type="button"
-        onClick={handleToggleReadingVisibility}
+        onClick={handleOpenReadingExport}
         className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer shadow-sm border ${
           activeReadingText?.showInReadings
             ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
