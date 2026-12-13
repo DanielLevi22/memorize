@@ -31,3 +31,29 @@ test('importa um PDF, pausa quando a cota acaba e continua sem repetir frases', 
   const text = (await readTable(page, 'texts')).find(t => t.id === 't');
   expect(text.lines.map((l: any) => l.original)).toEqual(sentences);
 });
+
+test('PDF bilíngue: usa a tradução do material, sem repetir frases nem misturar idiomas', async ({ page }) => {
+  await mockGemini(page, prompt => prompt.includes('TEXTO DO BLOCO')
+    // A IA erra de propósito, juntando tudo numa frase só
+    ? { title: 'T', lines: [{ original: 'She is not at home. Ela saiu de casa.', translated: '', highlights: ['home'] }] }
+    : {});
+  await openApp(page);
+  await openReading(page);
+  await page.getByRole('button', { name: 'Importar do PDF' }).first().click();
+  await page.locator('#append-pdf-file-input').setInputFiles({
+    name: 'aula.pdf', mimeType: 'application/pdf', buffer: makePdf([
+      'Curso | Aula\n1\nShe is not at home because she went to the market with\nher mother. They want to buy some fresh apples and then\nthey will come back to make a very good pie for us.',
+      'Curso | Aula\n2\nShe is not at home because she went to the market with\nher mother.\nEla saiu de casa porque foi ao mercado com\na sua querida tia.\nThey want to buy some fresh apples\nElas querem comprar umas belas frutas\nand then they will come back to make a very good pie for us.\ne depois elas voltam para fazer uma torta muito boa para todos.'
+    ])
+  });
+  await page.getByRole('button', { name: 'Manter Atual' }).click();
+  await page.getByRole('button', { name: 'Processar e Anexar' }).click();
+
+  const saved = async () => (await readTable(page, 'texts')).find(t => t.id === 't')!.lines
+    .map((l: { original: string; translated: string }) => [l.original, l.translated]);
+  await expect.poll(saved).toEqual([
+    ['She is not at home because she went to the market with her mother.', 'Ela saiu de casa porque foi ao mercado com a sua querida tia.'],
+    ['They want to buy some fresh apples', 'Elas querem comprar umas belas frutas'],
+    ['and then they will come back to make a very good pie for us.', 'e depois elas voltam para fazer uma torta muito boa para todos.']
+  ]);
+});

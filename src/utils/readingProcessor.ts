@@ -1,5 +1,6 @@
 import type { ReadingLine } from '../types';
 import type { AIService } from '../services/ai/types';
+import { cleanPdfLines, detectLanguage, parseBilingualText, separateLanguages, splitIntoSentences } from './bilingualText';
 
 /**
  * Extrai texto de um arquivo PDF usando pdf.js (pdfjs-dist).
@@ -22,55 +23,37 @@ export async function extractTextFromPdf(file: File): Promise<string> {
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const textContent = await page.getTextContent();
+    // Mantém as quebras de linha: são elas que separam a frase em inglês da tradução
     const pageText = textContent.items
-      .map((item: any) => item.str)
-      .join(' ');
+      .map((item: any) => item.str + (item.hasEOL ? '\n' : ''))
+      .join('');
     pages.push(pageText.trim());
   }
 
   return pages.join('\n\n');
 }
 
-/** Divide o texto em frases e em blocos que cabem em uma chamada à IA. */
-export function planAIImport(
-  originalText: string,
-  providerType: 'gemini' | 'ollama' = 'gemini'
-): { chunks: string[][]; translations?: [string, string][] } {
-  const { isBilingual, englishLines, translationMap } = extractBilingualMap(originalText);
-  const linesOfText: string[] = [];
-  
-  if (isBilingual) {
-    englishLines.forEach((line) => {
-      const trimmed = line.trim();
-      if (trimmed) {
-        linesOfText.push(trimmed);
-      }
-    });
-  } else {
-    originalText.split('\n').forEach((line) => {
-      const trimmed = line.trim();
-      if (!trimmed) return;
+export interface ImportPlan {
+  chunks: string[][];
+  /** Traduções que já vieram no texto, por frase original. */
+  translations?: [string, string][];
+  /** Explicações e exemplos que acompanhavam a frase. */
+  contexts?: [string, string][];
+}
 
-      // Segment lines by sentence boundaries (. ! ?) followed by whitespace and a capital letter/number/accented character,
-      // ignoring common abbreviations like Dr., Mr., vs., etc. and supporting optional enclosing quotes.
-      const sentences = trimmed
-        .replace(/(?<!\b(?:Dr|Mr|Ms|Mrs|Jr|Sr|vs|Prof|St|i\.e|e\.g))([.!?])(["'”’]?)\s+(?=["'“‘]?[A-Z0-9\u00C0-\u00FF])/gi, '$1$2|')
-        .split('|')
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0);
+/** Divide o texto em frases só no idioma original e em blocos do tamanho pedido. */
+export function planImport(sourceText: string, chunkSize: number): ImportPlan {
+  const bilingual = parseBilingualText(sourceText);
+  const sentences = bilingual?.map(l => l.original) ?? splitIntoSentences(cleanPdfLines(sourceText));
 
-      linesOfText.push(...sentences);
-    });
-  }
-
-  // Tell Ollama to process smaller chunks (8 lines) to avoid context/output token limits.
-  // Gemini receives larger chunks (30 lines).
-  const chunkSize = providerType === 'ollama' ? 8 : 30;
   const chunks: string[][] = [];
-  for (let i = 0; i < linesOfText.length; i += chunkSize) {
-    chunks.push(linesOfText.slice(i, i + chunkSize));
-  }
-  return { chunks, translations: isBilingual ? [...translationMap] : undefined };
+  for (let i = 0; i < sentences.length; i += chunkSize) chunks.push(sentences.slice(i, i + chunkSize));
+  if (!bilingual) return { chunks };
+  return {
+    chunks,
+    translations: bilingual.filter(l => l.translated).map(l => [l.original, l.translated]),
+    contexts: bilingual.filter(l => l.context).map(l => [l.original, l.context!])
+  };
 }
 
 /** Segmenta, traduz e destaca palavras-chave de um bloco com a IA. */
@@ -179,13 +162,39 @@ ${chunk.join('\n')}
 
   const { title, lines } = parseAIResponse(textResponse);
 
-  // Texto bilíngue: a tradução que já veio no texto vale mais que a da IA
+  // Texto bilíngue: as frases já vieram separadas e traduzidas, e a IA só completa o que falta
   if (translations) {
     const cleanKey = (str: string) => str.toLowerCase().replace(/[^a-z0-9\u00C0-\u00FF]/g, '');
-    const known = new Map(translations.map(([original, translated]) => [cleanKey(original), translated]));
-    lines.forEach((line) => {
-      line.translated = known.get(cleanKey(line.original)) || line.translated;
-    });
+    const known = new Map(translations);
+    const fromAI = new Map(lines.map(line => [cleanKey(line.original), line]));
+    const allHighlights = [...new Set(lines.flatMap(line => line.highlights))];
+    return {
+      title,
+      lines: chunk.map(original => {
+        const line = fromAI.get(cleanKey(original));
+        return {
+          id: crypto.randomUUID(),
+          original,
+          translated: known.get(original) || line?.translated || '',
+          // Se a IA juntou frases, aproveita os destaques que aparecem nesta
+          highlights: line?.highlights
+            ?? allHighlights.filter(h => original.toLowerCase().includes(h.toLowerCase())).slice(0, 4),
+          mastered: false
+        };
+      })
+    };
+  }
+
+  // Só corrige quando o idioma de estudo é claramente o inglês
+  const english = chunk.filter(s => detectLanguage(s) === 'en').length;
+  if (english >= chunk.length / 2) {
+    return {
+      title,
+      lines: lines.flatMap(line => {
+        const separated = separateLanguages(line.original, line.translated);
+        return separated ? [{ ...line, ...separated }] : [];
+      })
+    };
   }
 
   return { title, lines };
@@ -386,22 +395,22 @@ export async function translateWithMyMemory(
   return translated;
 }
 
-/** Divide o texto em frases por pontuação (. ! ?) seguida de espaço ou nova linha. */
-export function splitSentences(originalText: string): string[] {
-  return originalText
-    .replace(/([.!?])\s+(?=[A-Z0-9\u00C0-\u00FF])/g, '$1|')
-    .split('|')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
 /** A API gratuita recusa textos maiores que isto. */
 const MYMEMORY_MAX_CHARS = 500;
 
-/** Traduz frases com a API gratuita do MyMemory, uma por vez. */
-export async function translateSentences(sentences: string[]): Promise<ReadingLine[]> {
+/** Traduz com a API gratuita do MyMemory, uma por vez, as frases que ainda não têm tradução. */
+export async function translateSentences(
+  sentences: string[],
+  translations: [string, string][] = []
+): Promise<ReadingLine[]> {
   const lines: ReadingLine[] = [];
+  const known = new Map(translations);
   for (const original of sentences) {
+    const ready = known.get(original);
+    if (ready) {
+      lines.push({ id: crypto.randomUUID(), original, translated: ready, highlights: [], mastered: false });
+      continue;
+    }
     // Frase grande demais nunca será aceita: entra sem tradução em vez de travar a importação
     const translated = original.length > MYMEMORY_MAX_CHARS ? '' : await translateWithMyMemory(original);
     lines.push({ id: crypto.randomUUID(), original, translated, highlights: [], mastered: false });
@@ -410,103 +419,3 @@ export async function translateSentences(sentences: string[]): Promise<ReadingLi
   }
   return lines;
 }
-
-/**
- * Detecta se o texto original é composto por linhas bilíngues intercaladas (Inglês/Português)
- * e retorna uma listagem apenas com as sentenças em inglês e o mapeamento de tradução correspondente.
- */
-export function extractBilingualMap(originalText: string): {
-  isBilingual: boolean;
-  englishLines: string[];
-  translationMap: Map<string, string>;
-} {
-  const rawLines = originalText.split('\n').map(l => l.trim()).filter(Boolean);
-  if (rawLines.length < 2) {
-    return { isBilingual: false, englishLines: rawLines, translationMap: new Map() };
-  }
-
-  // Heurística simples de detecção de idioma baseada em palavras funcionais comuns
-  const detectLanguageSimple = (text: string): 'en' | 'pt' | 'unknown' => {
-    const words = text.toLowerCase().split(/\s+/);
-    
-    const enWords = new Set([
-      'the', 'and', 'of', 'to', 'a', 'in', 'is', 'that', 'was', 'he', 'for', 'it', 'with', 'his', 'as', 'on', 'you', 'i', 'they', 'at', 'be', 'this', 'have', 'from',
-      'soldier', 'called', 'lived', 'poor', 'coat', 'stupid', 'fox', 'sly', 'road', 'trip', 'travel', 'hobbies', 'job', 'interview', 'recruiter', 'teacher'
-    ]);
-    const ptWords = new Set([
-      'o', 'a', 'de', 'do', 'da', 'em', 'um', 'uma', 'que', 'se', 'com', 'não', 'é', 'para', 'os', 'as', 'seu', 'sua',
-      'soldado', 'chamado', 'vivia', 'velho', 'casaco', 'esperto', 'raposa', 'viagem', 'entrevista', 'recrutador', 'professor'
-    ]);
-    
-    let enCount = 0;
-    let ptCount = 0;
-    
-    words.forEach(w => {
-      const clean = w.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'”’]/g, "");
-      if (enWords.has(clean)) enCount++;
-      if (ptWords.has(clean)) ptCount++;
-    });
-    
-    const ptChars = /[ãõçáéíóúâêô]/i;
-    if (ptChars.test(text)) {
-      ptCount += 2;
-    }
-    
-    if (enCount > ptCount) return 'en';
-    if (ptCount > enCount) return 'pt';
-    return 'unknown';
-  };
-
-  // Verifica se as linhas iniciais se alternam entre inglês e português
-  let alternatingMatches = 0;
-  let checkedCount = 0;
-  const sampleSize = Math.min(rawLines.length - 1, 10);
-  
-  for (let i = 0; i < sampleSize; i += 2) {
-    const langA = detectLanguageSimple(rawLines[i]);
-    const langB = detectLanguageSimple(rawLines[i+1]);
-    if (langA === 'en' && langB === 'pt') {
-      alternatingMatches++;
-    }
-    checkedCount++;
-  }
-
-  const isBilingual = checkedCount > 0 && (alternatingMatches / checkedCount) >= 0.5;
-
-  if (!isBilingual) {
-    return { isBilingual: false, englishLines: rawLines, translationMap: new Map() };
-  }
-
-  // Alinha as linhas de forma pareada
-  const englishLines: string[] = [];
-  const translationMap = new Map<string, string>();
-  const pairedIndexes = new Set<number>();
-
-  for (let i = 0; i < rawLines.length; i++) {
-    if (pairedIndexes.has(i)) continue;
-    
-    const line = rawLines[i];
-    const lang = detectLanguageSimple(line);
-    
-    if (lang === 'pt') {
-      // Linha solta em português (provavelmente sem correspondente em inglês), ignora do original
-      continue;
-    }
-    
-    const nextLine = rawLines[i + 1];
-    if (nextLine) {
-      const nextLang = detectLanguageSimple(nextLine);
-      if (nextLang === 'pt') {
-        englishLines.push(line);
-        translationMap.set(line, nextLine);
-        pairedIndexes.add(i + 1);
-        continue;
-      }
-    }
-    
-    englishLines.push(line);
-  }
-
-  return { isBilingual: true, englishLines, translationMap };
-}
-

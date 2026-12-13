@@ -299,6 +299,7 @@ export interface ReadingImportJob {
   nextChunk: number;                 // Próximo bloco; os anteriores já estão no texto
   addedLines: number;
   translations?: [string, string][]; // Traduções que já vieram no texto bilíngue
+  contexts?: [string, string][];     // Explicações que acompanhavam cada frase no texto
   error?: string;                    // Motivo da última pausa
   createdAt: number;
 }

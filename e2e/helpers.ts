@@ -50,7 +50,7 @@ export async function mockGemini(page: Page, reply: (prompt: string) => object |
   });
 }
 
-/** PDF mínimo, com uma linha de texto por página. */
+/** PDF mínimo; `\n` dentro da página quebra a linha. */
 export function makePdf(pages: string[]): Buffer {
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -58,7 +58,7 @@ export function makePdf(pages: string[]): Buffer {
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
   ];
   pages.forEach((text, i) => {
-    const stream = `BT /F1 12 Tf 40 700 Td (${text}) Tj ET`;
+    const stream = `BT /F1 12 Tf 40 700 Td ${text.split('\n').map(line => `(${line}) Tj`).join(' 0 -16 Td ')} ET`;
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`,
       `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`
