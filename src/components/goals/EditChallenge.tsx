@@ -6,7 +6,7 @@ import { toLocalDateStr } from '../../utils/localDate';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { AlertFields } from './AlertFields';
-import { BIG, NumberField, SEA_BUTTON, Section, ViewHeader } from './parts';
+import { BIG, NumberField, ACCENT_BUTTON, Section, ViewHeader } from './parts';
 
 interface EditChallengeProps {
   challenge: Challenge;
@@ -115,7 +115,7 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
         </div>
         {problem && <p role="status" className="text-sm font-semibold text-destructive">{problem}</p>}
         <div className="flex flex-wrap gap-3">
-          <Button className={`${BIG} ${SEA_BUTTON}`} disabled={changes.length === 0 || !!problem} onClick={() => setConfirming('save')}>Salvar mudanças</Button>
+          <Button className={`${BIG} ${ACCENT_BUTTON}`} disabled={changes.length === 0 || !!problem} onClick={() => setConfirming('save')}>Salvar mudanças</Button>
           <Button variant="outline" className={BIG} onClick={onBack}>Cancelar</Button>
         </div>
       </Section>
@@ -168,7 +168,7 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
             )}
             <DialogFooter>
               <Button variant="outline" className="h-11 cursor-pointer" onClick={() => setConfirming(null)}>{action.cancel}</Button>
-              <Button className={`h-11 cursor-pointer ${SEA_BUTTON}`} onClick={() => { setConfirming(null); void action.run(); }}>{action.confirm}</Button>
+              <Button className={`h-11 cursor-pointer ${ACCENT_BUTTON}`} onClick={() => { setConfirming(null); void action.run(); }}>{action.confirm}</Button>
             </DialogFooter>
           </DialogContent>
         )}

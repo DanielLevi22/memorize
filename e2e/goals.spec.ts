@@ -9,7 +9,7 @@ async function mockTranslation(page: Page) {
     route.fulfill({ json: { responseStatus: 200, responseData: { translatedText: 'Essa foi por pouco.' } } }));
 }
 
-async function createChallenge(page: Page, model = 'Desafio do mar', adjust?: () => Promise<void>) {
+async function createChallenge(page: Page, model = 'Desafio dos 100 dias', adjust?: () => Promise<void>) {
   await goTo(page, 'Objetivos');
   await button(page, new RegExp(`: ${model}`)).click();
   await adjust?.();
@@ -58,7 +58,7 @@ test('objetivos: cronômetro continua com o app fechado e a frase vira texto e c
   await goTo(page, 'Objetivos');
   await expect(page.getByRole('timer')).toContainText('1:02:');
   await button(page, 'Terminei').click();
-  await expect(main(page)).toContainText('dia de mar conquistado');
+  await expect(main(page)).toContainText('dia conquistado');
   await button(page, 'Salvar com 1 frase').click();
 
   await expect(main(page)).toContainText('The Blacklist, T1 E4');
@@ -136,7 +136,7 @@ test('objetivos: avisos, dia em branco, resumo da semana e marco', async ({ page
   // Quarta-feira; a semana anterior vai de 29/11 a 5/12
   await page.clock.install({ time: new Date('2026-12-09T12:00:00-03:00') });
   await openApp(page);
-  await createChallenge(page, 'Desafio do mar', async () => {
+  await createChallenge(page, 'Desafio dos 100 dias', async () => {
     await page.getByLabel('Começa em').fill('2026-12-01');
     await page.getByLabel('Quantos dias').fill('20');
     await page.getByLabel('Dia 5').fill('Jantar fora');

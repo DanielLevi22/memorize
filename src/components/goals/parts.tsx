@@ -6,12 +6,12 @@ import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Input } from '../ui/input';
 
-/** Azul do mar, a cor do desafio. */
-export const SEA = 'bg-[#0a5c8f] text-white';
-export const SEA_BUTTON = `${SEA} hover:bg-[#084b75]`;
+/** Azul, a cor do desafio. */
+export const ACCENT = 'bg-[#0a5c8f] text-white';
+export const ACCENT_BUTTON = `${ACCENT} hover:bg-[#084b75]`;
 /** Alvo de toque confortável: estas telas são usadas no celular, no escuro, vendo TV. */
 export const BIG = 'h-12 rounded-xl px-5 text-base font-semibold cursor-pointer';
-const CHOSEN = `${SEA_BUTTON} hover:text-white border-[#0a5c8f] dark:bg-[#0a5c8f] dark:hover:bg-[#084b75]`;
+const CHOSEN = `${ACCENT_BUTTON} hover:text-white border-[#0a5c8f] dark:bg-[#0a5c8f] dark:hover:bg-[#084b75]`;
 
 /** Hora atual, atualizada no intervalo pedido e sempre que o app volta a ficar visível. */
 export function useNow(intervalMs: number) {
@@ -154,7 +154,7 @@ export function PlaceChoice({ value, onChange }: { value: typeof PLACES[number][
   return <Choices label="Onde" options={PLACES} value={value} onChange={onChange} />;
 }
 
-export function Meter({ label, value, max, sea }: { label: string; value: number; max: number; sea?: boolean }) {
+export function Meter({ label, value, max, accent }: { label: string; value: number; max: number; accent?: boolean }) {
   return (
     <div
       role="progressbar"
@@ -165,7 +165,7 @@ export function Meter({ label, value, max, sea }: { label: string; value: number
       className="h-2.5 rounded-full bg-muted overflow-hidden"
     >
       <div
-        className={`h-full rounded-full ${sea ? 'bg-[#0a5c8f] dark:bg-[#62bdf0]' : 'bg-foreground'}`}
+        className={`h-full rounded-full ${accent ? 'bg-[#0a5c8f] dark:bg-[#62bdf0]' : 'bg-foreground'}`}
         style={{ width: `${max > 0 ? Math.min(100, (value / max) * 100) : 100}%` }}
       />
     </div>

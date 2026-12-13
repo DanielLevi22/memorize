@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { toast } from 'sonner';
 import { ChallengeForm, ChallengeModels } from '../components/goals/ChallengeForm';
-import { ChallengeOverview, SeaPanel } from '../components/goals/ChallengeOverview';
+import { ChallengeOverview, WatchPanel } from '../components/goals/ChallengeOverview';
 import { EditChallenge } from '../components/goals/EditChallenge';
 import { AttentionView, MilestoneView, WeekView } from '../components/goals/Insights';
 import { ManualEntry } from '../components/goals/ManualEntry';
-import { BIG, SEA_BUTTON, useNow, ViewHeader } from '../components/goals/parts';
+import { BIG, ACCENT_BUTTON, useNow, ViewHeader } from '../components/goals/parts';
 import { WatchFlow } from '../components/goals/WatchFlow';
 import { Button } from '../components/ui/button';
 import { db, DEFAULT_PRESET_ID, miningDb } from '../db/db';
@@ -139,7 +139,7 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
         )}
         {active
           ? <p className="text-sm text-muted-foreground">Só dá para ter um desafio por vez. Para começar outro, conclua ou encerre o atual.</p>
-          : <Button className={`${BIG} ${SEA_BUTTON} self-start`} onClick={() => setView('overview')}>Criar desafio</Button>}
+          : <Button className={`${BIG} ${ACCENT_BUTTON} self-start`} onClick={() => setView('overview')}>Criar desafio</Button>}
       </div>
     );
   }
@@ -157,7 +157,7 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
         {finished && summary ? (
           <>
             <ViewHeader title={`Você concluiu: ${finished.name}`} subtitle={finished.endedAt ? `Em ${formatDate(toLocalDateStr(finished.endedAt))}.` : undefined} />
-            <SeaPanel challenge={finished} progress={summary} />
+            <WatchPanel challenge={finished} progress={summary} />
             {milestonesOf(finished).at(-1)?.reward && (
               <p>Sua recompensa: <strong>{milestonesOf(finished).at(-1)!.reward}</strong></p>
             )}

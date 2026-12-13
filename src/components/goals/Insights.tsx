@@ -4,7 +4,7 @@ import { dateStart, formatDate, formatMinutes, type ChallengeDay } from '../../u
 import { WEEKDAYS } from '../../utils/challengeDraft';
 import type { AttentionPoint, WeekSummary } from '../../utils/challengeInsights';
 import { Button } from '../ui/button';
-import { BIG, SEA, SEA_BUTTON, ViewHeader } from './parts';
+import { BIG, ACCENT, ACCENT_BUTTON, ViewHeader } from './parts';
 
 interface AttentionViewProps {
   points: AttentionPoint[];
@@ -41,7 +41,7 @@ export function AttentionView({ points, onBack, onEdit }: AttentionViewProps) {
 }
 
 const STATUS: Record<ChallengeDay['status'], { label: string; icon: ReactNode; className: string }> = {
-  won: { label: 'contou', icon: <Check size={18} />, className: SEA },
+  won: { label: 'contou', icon: <Check size={18} />, className: ACCENT },
   minimum: { label: 'dia mínimo', icon: <Check size={18} />, className: 'bg-[#cfe6f4] text-[#073f63]' },
   missed: { label: 'não contou', icon: <X size={18} />, className: 'bg-muted text-muted-foreground' },
   off: { label: 'fora do plano', icon: <Minus size={18} />, className: 'bg-muted text-muted-foreground' },
@@ -67,7 +67,7 @@ export function WeekView({ week, hasAttention, onAttention, onBack }: WeekViewPr
         onBack={onBack}
       />
       <section className="flex flex-col gap-4">
-        <p><strong className="text-4xl font-extrabold tabular-nums">{formatMinutes(week.minutes)}</strong> <span className="font-semibold">de mar na semana</span></p>
+        <p><strong className="text-4xl font-extrabold tabular-nums">{formatMinutes(week.minutes)}</strong> <span className="font-semibold">assistidas na semana</span></p>
         <ul className="grid grid-cols-7 gap-1.5">
           {days.map(day => {
             const { label, icon, className } = STATUS[day.status];
@@ -86,7 +86,7 @@ export function WeekView({ week, hasAttention, onAttention, onBack }: WeekViewPr
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">Suas metas continuam as mesmas.</p>
         <div className="flex flex-wrap gap-3">
-          <Button className={`${BIG} ${SEA_BUTTON}`} onClick={onBack}>Voltar ao desafio</Button>
+          <Button className={`${BIG} ${ACCENT_BUTTON}`} onClick={onBack}>Voltar ao desafio</Button>
           {hasAttention && <Button variant="outline" className={BIG} onClick={onAttention}>Ver estratégias</Button>}
         </div>
       </div>
@@ -116,7 +116,7 @@ export function MilestoneView({ milestones, index, onContinue }: MilestoneViewPr
   const { day, reward } = milestones[index];
   const next = milestones[index + 1];
   return (
-    <section className={`max-w-md rounded-3xl p-6 flex flex-col gap-6 ${SEA}`}>
+    <section className={`max-w-md rounded-3xl p-6 flex flex-col gap-6 ${ACCENT}`}>
       <h1>
         <span className="block text-7xl font-extrabold tabular-nums">{day}</span>
         <span className="block text-xl font-bold">dias. {SHARES[index]}</span>

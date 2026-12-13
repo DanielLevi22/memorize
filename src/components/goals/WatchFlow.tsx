@@ -9,7 +9,7 @@ import {
 } from '../../utils/watchTimer';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
-import { BIG, CheckField, MediaFields, NumberField, PlaceChoice, SEA, SEA_BUTTON, useNow, ViewHeader } from './parts';
+import { BIG, CheckField, MediaFields, NumberField, PlaceChoice, ACCENT, ACCENT_BUTTON, useNow, ViewHeader } from './parts';
 
 const MINUTE = 60_000;
 
@@ -71,7 +71,7 @@ function ChooseTitle({ setTimer, sessions, progressWith, onBack, onManual }: Wat
       <MediaFields value={media} onChange={setMedia} suggestions={suggestions} />
       <PlaceChoice value={place} onChange={setPlace} />
       <div className="flex flex-col gap-3">
-        <Button type="submit" disabled={!isValidMedia(media)} className={`${BIG} ${SEA_BUTTON}`}>Dei play, começar</Button>
+        <Button type="submit" disabled={!isValidMedia(media)} className={`${BIG} ${ACCENT_BUTTON}`}>Dei play, começar</Button>
         <Button type="button" variant="outline" className={BIG} onClick={onManual}>Já assisti, só registrar</Button>
       </div>
     </form>
@@ -101,7 +101,7 @@ function RunningTimer({ timer, setTimer, progressWith, collectsPhrases }: StepPr
           <p className="text-sm text-muted-foreground">Começou às {time}, {day}</p>
         </section>
         <div className="flex flex-col gap-3">
-          <Button className={`${BIG} ${SEA_BUTTON}`} onClick={finish}>Parei antes: corrigir o tempo</Button>
+          <Button className={`${BIG} ${ACCENT_BUTTON}`} onClick={finish}>Parei antes: corrigir o tempo</Button>
           <Button variant="outline" className={BIG} onClick={() => setTimer({ ...timer, confirmedAt: Date.now() })}>Sim, ainda estou assistindo</Button>
           <DiscardButton label="Descartar esta sessão" className={`${BIG} text-destructive`} onDiscard={() => setTimer(null)} />
         </div>
@@ -214,7 +214,7 @@ function Finish({ timer, setTimer, progressWith, onSave }: StepProps) {
           {today.won ? 'O dia vale.' : `Faltam ${formatMinutes(Math.ceil(today.rules.minMinutes - today.minutes))} para o dia valer.`}
         </p>
         <div className="flex flex-col gap-3">
-          <Button className={`${BIG} ${SEA_BUTTON}`} onClick={() => use(typed)}>Usar {formatMinutes(typed)}</Button>
+          <Button className={`${BIG} ${ACCENT_BUTTON}`} onClick={() => use(typed)}>Usar {formatMinutes(typed)}</Button>
           {typed !== measured && <Button variant="outline" className={BIG} onClick={() => use(measured)}>Manter {formatMinutes(measured)}</Button>}
         </div>
       </div>
@@ -229,12 +229,12 @@ function Finish({ timer, setTimer, progressWith, onSave }: StepProps) {
   const outline = `${BIG} border-white/60 text-white hover:bg-white/10 hover:text-white dark:hover:bg-white/10`;
 
   return (
-    <section className={`max-w-md rounded-3xl p-6 flex flex-col gap-6 ${SEA}`}>
+    <section className={`max-w-md rounded-3xl p-6 flex flex-col gap-6 ${ACCENT}`}>
       <header>
         {watchDays > before.watchDays ? (
           <h1>
             <span className="block text-7xl font-extrabold tabular-nums">{watchDays}</span>
-            <span className="block text-xl font-bold">{watchDays === 1 ? 'dia de mar conquistado' : 'dias de mar conquistados'}</span>
+            <span className="block text-xl font-bold">{watchDays === 1 ? 'dia conquistado' : 'dias conquistados'}</span>
           </h1>
         ) : (
           <h1 className="text-2xl font-bold">

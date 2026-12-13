@@ -36,7 +36,7 @@ const draft = (over: Partial<ChallengeDraft>): ChallengeDraft => ({
 
 export const CHALLENGE_MODELS: { title: string; text: string; action: string; make: () => ChallengeDraft }[] = [
   {
-    title: 'Desafio do mar',
+    title: 'Desafio dos 100 dias',
     text: '100 dias, 1 hora por dia de filme ou série, 1000 frases e revisões em dia.',
     action: 'Usar este modelo',
     make: () => draft({})

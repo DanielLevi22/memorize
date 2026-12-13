@@ -6,7 +6,7 @@ import { milestonesOf } from '../../utils/challengeInsights';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { AlertFields } from './AlertFields';
-import { BIG, CheckField, NumberField, SEA, SEA_BUTTON, Section, Toggle, ViewHeader } from './parts';
+import { BIG, CheckField, NumberField, ACCENT, ACCENT_BUTTON, Section, Toggle, ViewHeader } from './parts';
 
 export function ChallengeModels({ onPick }: { onPick: (draft: ChallengeDraft) => void }) {
   return (
@@ -73,7 +73,7 @@ function ChallengeReview({ draft: d, decks, onBack, onStart }: ChallengeFormProp
   return (
     <div className="flex flex-col gap-6 max-w-xl">
       <ViewHeader title="Confira seu desafio" subtitle="Depois de começar, só você pode mudar estas metas." />
-      <section className={`rounded-2xl p-6 ${SEA}`}>
+      <section className={`rounded-2xl p-6 ${ACCENT}`}>
         <h2 className="text-xl font-bold">{d.name.trim()}</h2>
         <dl className="mt-3 flex flex-col divide-y divide-white/25">
           {rows.map(([term, text]) => (
@@ -86,7 +86,7 @@ function ChallengeReview({ draft: d, decks, onBack, onStart }: ChallengeFormProp
       </section>
       <div className="flex flex-wrap gap-3">
         <Button
-          className={`${BIG} ${SEA_BUTTON}`}
+          className={`${BIG} ${ACCENT_BUTTON}`}
           disabled={starting}
           onClick={() => { setStarting(true); void onStart().finally(() => setStarting(false)); }}
         >
@@ -146,7 +146,7 @@ function ChallengeFields({ draft: d, decks, onChange, onBack, onCheck }: Challen
         />
       </Section>
 
-      <Section title="Assistir (mar)">
+      <Section title="Assistir a filmes e séries">
         <p className="text-sm text-muted-foreground -mt-2">Conta pelo cronômetro ou registrando à mão.</p>
         <div className="flex flex-wrap gap-5">
           <NumberField label="Mínimo para o dia valer" unit="min" min={1} max={1440} value={d.minMinutes} onChange={minMinutes => set({ minMinutes })} />
@@ -161,7 +161,7 @@ function ChallengeFields({ draft: d, decks, onChange, onBack, onCheck }: Challen
         )}
         <CheckField
           label="Ter um dia mínimo"
-          hint="Para dias ruins. Mantém sua sequência, mas não conta como dia de mar."
+          hint="Para dias ruins. Mantém sua sequência, mas não conta como dia completo."
           checked={d.minimumDayMinutes > 0}
           onChange={on => set({ minimumDayMinutes: on ? 10 : 0 })}
         />
@@ -210,7 +210,7 @@ function ChallengeFields({ draft: d, decks, onChange, onBack, onCheck }: Challen
       <Section title="Revisões">
         <CheckField
           label="Manter as revisões em dia"
-          hint="Marca os dias em que você zerou os cartões pendentes. Não impede o dia de mar de contar."
+          hint="Marca os dias em que você zerou os cartões pendentes. Não impede o dia de contar."
           checked={d.trackReviews}
           onChange={trackReviews => set({ trackReviews })}
         />
@@ -239,7 +239,7 @@ function ChallengeFields({ draft: d, decks, onChange, onBack, onCheck }: Challen
       </Section>
 
       {problem && <p role="status" className="text-sm font-semibold text-destructive">{problem}</p>}
-      <Button type="submit" disabled={!!problem} className={`${BIG} ${SEA_BUTTON} self-start`}>Conferir desafio</Button>
+      <Button type="submit" disabled={!!problem} className={`${BIG} ${ACCENT_BUTTON} self-start`}>Conferir desafio</Button>
     </form>
   );
 }

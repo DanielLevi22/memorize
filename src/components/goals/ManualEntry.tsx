@@ -4,7 +4,7 @@ import { addDays, formatMinutes } from '../../utils/challenge';
 import { isValidMedia, recentMedia } from '../../utils/watchTimer';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
-import { BIG, Choices, MediaFields, NumberField, PlaceChoice, SEA_BUTTON, ViewHeader } from './parts';
+import { BIG, Choices, MediaFields, NumberField, PlaceChoice, ACCENT_BUTTON, ViewHeader } from './parts';
 
 type When = 'today' | 'yesterday' | 'other';
 
@@ -69,7 +69,7 @@ export function ManualEntry({ sessions, startDate, today, forYesterday, onBack, 
           ))}
         </div>
       </div>
-      <Button type="submit" disabled={!ready || saving} className={`${BIG} ${SEA_BUTTON}`}>Salvar</Button>
+      <Button type="submit" disabled={!ready || saving} className={`${BIG} ${ACCENT_BUTTON}`}>Salvar</Button>
     </form>
   );
 }
