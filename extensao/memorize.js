@@ -29,6 +29,7 @@
     if (source !== window || origin !== location.origin || data?.from !== 'memorize-app' || !chrome.runtime?.id) return;
     if (data.type === 'hello') schedule(0);
     if (data.type === 'plan') await chrome.storage.local.set({ plan: data.plan, appUrl: location.origin });
+    if (data.type === 'known') await chrome.storage.local.set({ known: data.phrases });
     if (data.type === 'ack') {
       const keys = [...data.sessions.map(s => `session:${s.id}`), ...data.phrases.map(id => `phrase:${id}`), ...(data.audios ?? []).map(id => `audio:${id}`)];
       const saved = await chrome.storage.local.get(keys);

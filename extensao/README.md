@@ -14,6 +14,16 @@ Depois de mudar ou atualizar os arquivos, clique em recarregar em `chrome://exte
 
 O círculo maior mostra os minutos de hoje, e clicar nele abre o painel. O menor guarda a frase da legenda. Os anéis fecham conforme as metas do dia. Sem legenda em inglês, o menor vira um lápis e abre o painel para você escrever.
 
+## Frases separadas
+
+No painel, ligue **Separar frases para mim**. Durante o episódio, a extensão escolhe até 12 falas, e no fim mostra as 8 melhores para você marcar, ou guarda sozinha as que faltam para a meta. O clique continua funcionando nos dois casos. As escolhidas vão para a Leitura e o baralho; as outras são apagadas. Sem resposta, esperam no painel por 7 dias.
+
+A escolha usa só regras e listas (`escolha.js`): frase inteira, de 3 a 14 palavras, com uma expressão útil ou uma palavra nova, sem nomes próprios e fora do que você já estuda. Nada é enviado para fora.
+
+## Som das metas
+
+Ao bater a meta de tempo ou a de frases, a extensão toca um som curto, uma vez por dia para cada meta. Dá para desligar no painel.
+
 ## Áudio original das frases
 
 Com um episódio aberto, clique no ícone do Memorize na barra do navegador. O Chrome só deixa uma extensão ouvir a aba depois desse clique, e ele precisa ser repetido quando a aba é fechada ou o Chrome reinicia. O painel mostra se o áudio está ligado.
@@ -29,6 +39,8 @@ O som fica só na memória, no máximo o último minuto, e o que não vira frase
 | `pagina.js` | Lê o player da Netflix: vídeo, posição, idioma da legenda, série e episódio |
 | `painel.js` | Conta o tempo, guarda frases e mostra as metas sobre o vídeo |
 | `nucleo.js` | As contas, testadas em `src/utils/extensionBridge.test.ts` |
+| `escolha.js` | Regras que escolhem as falas, testadas em `src/utils/extensionPicker.test.ts` |
+| `toque.js` | Som de meta concluída |
 | `memorize.js` | Na página do Memorize, entrega tempo, frases e áudios e recebe as metas |
 | `fundo.js` | Botão da barra do navegador, que também liga o áudio |
 | `gravador.html`, `gravador.js`, `gravador-som.js` | Página invisível que ouve a aba e recorta a fala |

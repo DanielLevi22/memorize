@@ -69,6 +69,15 @@ const test = base.extend<{ browserWithExtension: BrowserContext }>({
   }
 });
 
+const clickToolbar = async (context: BrowserContext) => {
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  await worker.evaluate(async () => {
+    const { chrome } = globalThis as any;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    chrome.action.onClicked.dispatch(tab);
+  });
+};
+
 test('extensão: tempo e frases vão para o desafio, e as metas aparecem na Netflix', async ({ browserWithExtension: context }) => {
   test.setTimeout(120_000);
   const app = await context.newPage();
@@ -128,6 +137,7 @@ test('extensão: tempo e frases vão para o desafio, e as metas aparecem na Netf
 });
 
 test('extensão: avisa sem desafio e pede o nome quando a Netflix não informa', async ({ browserWithExtension: context }) => {
+  test.setTimeout(90_000);
   const netflix = await context.newPage();
   await netflix.goto('https://www.netflix.com/watch/999');
   await netflix.mouse.move(200, 200);
@@ -138,6 +148,25 @@ test('extensão: avisa sem desafio e pede o nome quando a Netflix não informa',
   const app = await context.newPage();
   await openApp(app);
   await expect(panel).toContainText('Nenhum desafio');
+
+  // Sem desafio também dá para pedir as frases do episódio; só falta a meta para guardar sozinho
+  await panel.getByLabel('Separar frases para mim').check();
+  await expect(panel.getByLabel('Guardar sozinho até a meta')).toBeDisabled();
+  await netflix.goto('https://www.netflix.com/watch/103');
+  await netflix.evaluate(() => { document.querySelector('.player-timedtext')!.innerHTML = ''; (window as any).startSound(); });
+  await netflix.waitForTimeout(1500);
+  await netflix.evaluate(() => (window as any).speak('I ran out of patience.', 900));
+  await netflix.waitForTimeout(1500);
+  await netflix.evaluate(() => { (window as any).session.currentTime = 2_570_000; });
+  await netflix.getByRole('button', { name: 'Escolher', exact: true }).click();
+  await netflix.getByRole('checkbox', { name: /I ran out of patience/ }).check();
+  await netflix.screenshot({ path: test.info().outputPath('sem-desafio.png') });
+  await netflix.getByRole('button', { name: 'Guardar 1 frase' }).click();
+  await expect.poll(async () => (await readTable(app, 'texts')).find(t => t.title === 'T1 E3')?.lines.length, { timeout: 30_000 }).toBe(1);
+  await netflix.goto('https://www.netflix.com/watch/999');
+  await netflix.mouse.move(200, 200);
+  await netflix.getByRole('button', { name: /Abrir painel/ }).click();
+  await panel.screenshot({ path: test.info().outputPath('painel-sem-desafio.png') });
   await goTo(app, 'Objetivos');
   await app.getByRole('button', { name: /: Desafio dos 100 dias/ }).click();
   await app.getByRole('button', { name: 'Conferir desafio' }).click();
@@ -150,6 +179,35 @@ test('extensão: avisa sem desafio e pede o nome quando a Netflix não informa',
   await panel.getByRole('button', { name: 'Usar neste vídeo' }).click();
   await expect(panel).toContainText('Vai junto: The Long Summer');
   await panel.screenshot({ path: test.info().outputPath('painel.png') });
+});
+
+test('extensão: guardar várias frases seguidas pelo círculo', async ({ browserWithExtension: context }) => {
+  const netflix = await context.newPage();
+  await netflix.goto('https://www.netflix.com/watch/103');
+  await netflix.mouse.move(200, 200);
+  const show = (text: string) => netflix.evaluate(t => { document.querySelector('.player-timedtext-text-container')!.textContent = t; }, text);
+  const saved = async () => (context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')).evaluate(async () =>
+    Object.entries(await (globalThis as any).chrome.storage.local.get(null)).filter(([key]) => key.startsWith('phrase:')).map(([, p]: any) => p.text).sort());
+  const quick = netflix.locator('#memorize-extensao .quick');
+  await expect(quick).toBeEnabled();
+  await quick.click();
+  await expect(netflix.getByRole('status')).toContainText('Frase guardada: “That was close.”');
+
+  // A barra de espaço continua sendo o atalho de pausar da Netflix, e não outro clique no botão
+  await show('We need to go.');
+  await netflix.waitForTimeout(300);
+  await netflix.keyboard.press('Space');
+  expect(await netflix.evaluate(() => (window as any).shortcuts)).toEqual([' ']);
+  expect(await saved()).toEqual(['That was close.']);
+
+  // O botão volta logo ao normal, mesmo com o aviso de desfazer ainda na tela
+  await expect(quick).not.toHaveClass(/saved/, { timeout: 2500 });
+  await expect(netflix.getByRole('button', { name: 'Desfazer' })).toBeVisible();
+  await quick.click();
+  await expect(netflix.getByRole('status')).toContainText('Frase guardada: “We need to go.”');
+  await quick.click();
+  await expect(netflix.getByRole('status')).toContainText('Esta fala já está guardada');
+  expect(await saved()).toEqual(['That was close.', 'We need to go.']);
 });
 
 test('extensão: a frase vai com a voz original até o cartão', async ({ browserWithExtension: context }) => {
@@ -170,12 +228,7 @@ test('extensão: a frase vai com a voz original até o cartão', async ({ browse
   await netflix.evaluate(() => { document.querySelector('.player-timedtext')!.innerHTML = ''; (window as any).startSound(); });
   await netflix.mouse.move(200, 200);
   await expect(netflix.getByRole('button', { name: /Abrir painel/ })).toBeVisible();
-  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
-  await worker.evaluate(async () => {
-    const { chrome } = globalThis as any;
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    chrome.action.onClicked.dispatch(tab);
-  });
+  await clickToolbar(context);
   const panel = netflix.getByRole('region', { name: 'Memorize' });
   await expect(panel).toContainText('Ligado. As frases da legenda vão com a voz do personagem.');
   await netflix.waitForTimeout(500);
@@ -187,7 +240,7 @@ test('extensão: a frase vai com a voz original até o cartão', async ({ browse
   // Outra frase escrita à mão não leva o áudio da fala que estava na tela
   await panel.getByLabel('Frase', { exact: true }).fill('We will find it.');
   await panel.getByRole('button', { name: 'Guardar frase' }).click();
-  await expect(netflix.getByRole('status')).toHaveText(/^Frase guardadaDesfazer$/);
+  await expect(netflix.getByRole('status')).toContainText('Frase guardada: “We will find it.”');
 
   await expect.poll(async () => (await readTable(app, 'sceneAudios')).length, { timeout: 30_000 }).toBe(1);
   const clip = await app.evaluate(() => new Promise<{ seconds: number; loudTenths: number }>((resolve, reject) => {
@@ -218,9 +271,83 @@ test('extensão: a frase vai com a voz original até o cartão', async ({ browse
   await app.bringToFront();
   await expect.poll(async () => (await readTable(app, 'notes')).filter(n => n.id.startsWith('mined-')).length, { timeout: 20_000 }).toBe(2);
   await goTo(app, 'Baralhos');
-  await app.locator('main').getByRole('button', { name: '⚙️' }).first().click();
+  // A ordem dos baralhos varia: o menu é o da linha do desafio
+  await app.locator('main').getByText('Desafio dos 100 dias', { exact: true }).locator('xpath=ancestor::div[.//button[contains(., "⚙️")]][1]').getByRole('button', { name: '⚙️' }).click();
   await app.getByRole('button', { name: 'Estudar (2)' }).click();
   await app.getByRole('button', { name: 'Iniciar Estudo' }).click();
   await expect(app.getByRole('heading', { name: 'That was close.' })).toBeVisible();
   await expect.poll(() => app.evaluate(() => (window as any).played)).toEqual([expect.stringMatching(/^blob:/)]);
+});
+
+test('extensão: separa as frases do episódio, pergunta no fim ou guarda sozinha', async ({ browserWithExtension: context }) => {
+  test.setTimeout(120_000);
+  const app = await context.newPage();
+  await openApp(app);
+  await goTo(app, 'Objetivos');
+  await app.getByRole('button', { name: /: Desafio dos 100 dias/ }).click();
+  await app.getByRole('button', { name: 'Conferir desafio' }).click();
+  await app.getByRole('button', { name: 'Começar desafio' }).click();
+
+  const netflix = await context.newPage();
+  const say = async (...lines: string[]) => {
+    for (const line of lines) {
+      await netflix.evaluate(text => (window as any).speak(text, 900), line);
+      await netflix.waitForTimeout(1150);
+    }
+  };
+  const openEpisode = async (id: number) => {
+    await netflix.goto(`https://www.netflix.com/watch/${id}`);
+    await netflix.evaluate(() => { document.querySelector('.player-timedtext')!.innerHTML = ''; (window as any).startSound(); });
+    await netflix.mouse.move(200, 200);
+    await expect(netflix.getByRole('button', { name: /Abrir painel/ })).toBeVisible();
+    await netflix.waitForTimeout(1000);
+  };
+  const goToCredits = () => netflix.evaluate(() => { (window as any).session.currentTime = 2_570_000; });
+  const texts = async () => (await readTable(app, 'minedSentences')).map(s => s.originalText).sort();
+
+  await openEpisode(103);
+  await clickToolbar(context);
+  const panel = netflix.getByRole('region', { name: 'Memorize' });
+  await expect(panel).toContainText('Ligado. As frases da legenda');
+  // Com o som da aba sendo captado, o toque das metas sai pelo gravador
+  expect(await context.serviceWorkers()[0].evaluate(() => (globalThis as any).chrome.runtime.sendMessage({ target: 'gravador', type: 'chime', all: true }))).toEqual({ played: true });
+  await panel.getByLabel('Separar frases para mim').check();
+  await expect(panel.getByLabel('Perguntar quais guardar')).toBeChecked();
+  await panel.screenshot({ path: test.info().outputPath('painel.png') });
+  await panel.getByRole('button', { name: 'Fechar', exact: true }).click();
+
+  await say('Yeah.', 'I ran out of patience.', 'We need to figure this', 'out before tonight.', 'She turned down the offer twice.');
+  await netflix.waitForTimeout(3500);
+  await goToCredits();
+  await expect(netflix.getByRole('status')).toContainText('Separei 3 frases de Bones, T1 E3');
+  expect(await texts()).toEqual([]);
+  await netflix.getByRole('button', { name: 'Escolher', exact: true }).click();
+  const choice = netflix.getByRole('region', { name: 'Frases separadas' });
+  await expect(choice).toContainText('Com as marcadas, chega a 3.');
+  await expect(choice.getByRole('button', { name: /^Ouvir/ })).toHaveCount(3);
+  await choice.getByRole('button', { name: 'Ouvir “I ran out of patience.”' }).click();
+  await choice.getByRole('checkbox', { name: /She turned down/ }).uncheck();
+  await netflix.screenshot({ path: test.info().outputPath('escolha.png') });
+  await choice.getByRole('button', { name: 'Guardar 2 frases' }).click();
+  await expect(netflix.getByRole('status')).toContainText('2 frases guardadas');
+
+  // O mesmo caminho de sempre: Leitura e baralho, com a voz, e nada parado na Mineração
+  await expect.poll(texts, { timeout: 30_000 }).toEqual(['I ran out of patience.', 'We need to figure this out before tonight.']);
+  expect((await readTable(app, 'texts')).find(t => t.title === 'T1 E3').lines).toHaveLength(2);
+  await expect.poll(async () => (await readTable(app, 'sceneAudios')).length, { timeout: 15_000 }).toBe(2);
+
+  // Sozinha: guarda sem perguntar, e deixar para depois espera no painel
+  await openEpisode(101);
+  await netflix.getByRole('button', { name: /Abrir painel/ }).click();
+  await panel.getByLabel('Guardar sozinho até a meta').check();
+  await panel.getByRole('button', { name: 'Fechar', exact: true }).click();
+  await say('You should calm down now.');
+  await goToCredits();
+  await expect(netflix.getByRole('status')).toContainText('1 frase guardada');
+  await netflix.getByRole('button', { name: 'Desfazer' }).click();
+  await netflix.getByRole('button', { name: /Abrir painel/ }).click();
+  await panel.getByRole('button', { name: 'Escolher de Bones, T1 E1' }).click();
+  await choice.getByRole('button', { name: 'Descartar' }).click();
+  await expect(choice).toBeHidden();
+  expect(await texts()).toHaveLength(2);
 });

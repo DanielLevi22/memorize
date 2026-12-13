@@ -15,11 +15,11 @@
     const [sessionId, session] = sessions.find(([, s]) => String(s.videoId) === id) ?? [];
     if (session) {
       const language = attempt(() => playerApp().getAPI().videoPlayer.getVideoPlayerBySessionId(sessionId).getTimedTextTrack()?.bcp47);
-      return { videoId: id, positionMs: session.currentTime, playing: !!session.playing, language };
+      return { videoId: id, positionMs: session.currentTime, durationMs: session.duration, playing: !!session.playing, language };
     }
     // Sem o estado do player, o próprio elemento de vídeo ainda diz se está tocando
     const video = document.querySelector('video');
-    return video ? { videoId: id, positionMs: video.currentTime * 1000, playing: !video.paused && video.readyState > 2 } : undefined;
+    return video ? { videoId: id, positionMs: video.currentTime * 1000, durationMs: video.duration * 1000, playing: !video.paused && video.readyState > 2 } : undefined;
   };
 
   const fetchMedia = async videoId => {
