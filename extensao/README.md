@@ -26,9 +26,9 @@ Ao bater a meta de tempo ou a de frases, a extensão toca um som curto, uma vez 
 
 ## Áudio original das frases
 
-Com um episódio aberto, clique no ícone do Memorize na barra do navegador. O Chrome só deixa uma extensão ouvir a aba depois desse clique, e ele precisa ser repetido quando a aba é fechada ou o Chrome reinicia. O painel mostra se o áudio está ligado.
+Com um episódio aberto, clique no ícone do Memorize na barra do navegador. O Chrome só deixa uma extensão ouvir a aba depois desse clique, e ele precisa ser repetido quando a aba é fechada ou o Chrome reinicia. Funciona com ou sem desafio. O painel mostra se o áudio está ligado, e o aviso de cada frase diz se ela foi com ou sem o áudio. Se o ícone não aparecer na barra, abra o menu de extensões (a peça de quebra-cabeça) e fixe o Memorize.
 
-A partir daí, cada frase guardada da legenda leva a voz do personagem, e o cartão a toca no lugar da voz sintética. Frase escrita à mão, ou cuja fala começou antes de ligar, fica com a voz sintética.
+A partir daí, cada frase guardada da legenda leva a voz do personagem, e o cartão e a Leitura a tocam no lugar da voz sintética. Frase escrita à mão, ou cuja fala começou antes de ligar, fica com a voz sintética.
 
 O som fica só na memória, no máximo o último minuto, e o que não vira frase é descartado.
 

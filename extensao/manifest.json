@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Memorize",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Conta o tempo do seu desafio e guarda frases enquanto você assiste à Netflix.",
   "icons": { "192": "icone.png" },
   "action": { "default_icon": "icone.png", "default_title": "Memorize" },

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, miningDb } from '../db/db';
 import type { MediaStore } from './mediaSync';
-import { getSceneAudio, saveSceneAudios, syncSceneAudios } from './sceneAudio';
+import { getLineAudios, getSceneAudio, saveSceneAudios, syncSceneAudios } from './sceneAudio';
 import { exportDatabase } from './sync';
 
 class MemoryStore implements MediaStore {
@@ -35,6 +35,14 @@ describe('saveSceneAudios', () => {
     expect(audio.type).toBe('audio/mp4');
     expect(await getSceneAudio('a')).toBeUndefined();
     expect(await getSceneAudio(undefined)).toBeUndefined();
+  });
+
+  it('entrega à Leitura só as frases do texto que têm áudio', async () => {
+    await addPhrase('a');
+    await saveSceneAudios([{ id: 'a', dataUrl: dataUrl('voz') }]);
+    const line = (id: string | undefined, original: string) => ({ id, original, translated: '', highlights: [], mastered: false });
+    const audios = await getLineAudios([line('a', 'One.'), line('b', 'Two.'), line(undefined, 'Three.')]);
+    expect([...audios.keys()]).toEqual(['One.']);
   });
 
   it('recusa o que não é áudio e frase que não existe', async () => {
