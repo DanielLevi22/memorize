@@ -17,6 +17,8 @@ import { extractTextFromPdf, segmentTextManually, translateWithMyMemory } from '
 import { getWordLevenshteinDistance, diffWords, type DiffWord, getLevenshteinDistance, diffStrings, type DiffChar } from '../utils/srs';
 import { syncNoteCards } from '../utils/siblings';
 import { cleanString, stripHtmlTags } from '../utils/textClean';
+import { isTextStudied } from '../utils/cefrLevelContent';
+import { logPractice, setPracticeDone, usePracticeTime } from '../utils/practiceLog';
 import { findLine, moveLine, patchLine, updateReadingLines } from '../utils/readingLines';
 import type { DraftCard } from '../components/reading/types';
 import { AddToDeckDialog } from '../components/reading/AddToDeckDialog';
@@ -465,6 +467,9 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     });
   }, [selectedText]);
 
+  // Vale com o texto na tela, ou tocando com a tela apagada
+  usePracticeTime('reading', !!selectedTextId, () => document.visibilityState === 'visible' || isPlaying);
+
   // Telemetry session tracking & bookmarking
   useEffect(() => {
     if (selectedTextId) {
@@ -807,6 +812,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
 
         const diff = diffWords(resultText, targetExpected);
         setSpeechWordDiffs(diff);
+        void logPractice('pronunciation', 1, targetExpected);
         setSpeechSimilarity(similarity);
         setSpeechIsCorrect(correct);
 
@@ -1086,6 +1092,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     const diff = diffStrings(writingInput, expected);
     setWritingCharDiffs(diff);
     setWritingIsCorrect(isCorrect);
+    if (writingInput.trim()) void logPractice('writing', 1, expected);
 
     if (isCorrect) {
       playSuccessChime();
@@ -1591,7 +1598,15 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     // Update session mastered count balance (+1 if mastered, -1 if unmastered)
     sessionMasteredCount.current += newMasteredState ? 1 : -1;
 
-    await updateReadingLines(selectedText.id, lines => patchLine(lines, line, lineIndex, { mastered: newMasteredState }));
+    let finished = false;
+    await updateReadingLines(selectedText.id, lines => {
+      const changed = patchLine(lines, line, lineIndex, { mastered: newMasteredState });
+      finished = isTextStudied({ lines: changed });
+      return changed;
+    });
+
+    void setPracticeDone('mastered', line.id || `${selectedText.id}:${lineIndex}`, newMasteredState);
+    if (selectedText.cefrLevel) void setPracticeDone('trail', selectedText.id, finished);
   };
 
   const handleCopyLine = (text: string, idx: number) => {

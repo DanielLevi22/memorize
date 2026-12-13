@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Challenge, WatchSession } from '../types';
-import { computeProgress, type ChallengeRecords } from './challenge';
+import type { Challenge, ChallengeGoal, WatchSession } from '../types';
+import { computeProgress, type ChallengeRecords, type PracticeEntry } from './challenge';
 import { attentionPoints, lastWeekSummary, milestonesOf } from './challengeInsights';
 
 // 4 de janeiro de 2026 é domingo
@@ -17,7 +17,7 @@ const watched = (day: number, minutes = 60): WatchSession => ({
 });
 const phrase = (day: number, n: number) => ({ id: `${day}-${n}`, text: `phrase ${day} ${n}`, at: at(day) });
 const progress = (c: Challenge, records: Partial<ChallengeRecords>, now: number) =>
-  computeProgress(c, { sessions: [], phrases: [], reviewDays: [], ...records }, now);
+  computeProgress(c, { sessions: [], phrases: [], reviewDays: [], practice: [], ...records }, now);
 const ids = (c: Challenge, records: Partial<ChallengeRecords>, now: number, reviews = 0) =>
   attentionPoints(c, progress(c, records, now), reviews).map(p => p.id);
 
@@ -86,4 +86,22 @@ it('divide os marcos pelos dias do desafio', () => {
   expect(milestonesOf(challenge({ milestones })).map(m => m.day)).toEqual([25, 50, 75, 100]);
   expect(milestonesOf(challenge({ milestones, days: 30 })).map(m => m.day)).toEqual([8, 15, 23, 30]);
   expect(milestonesOf(challenge())).toEqual([]);
+});
+
+describe('outras metas no resumo da semana', () => {
+  const goals: ChallengeGoal[] = [{ kind: 'shadowing', amount: 5, period: 'day' }, { kind: 'trail', amount: 2, period: 'week' }];
+  const withGoals = () => {
+    const c = challenge();
+    return { ...c, rules: [{ ...c.rules[0], goals }] };
+  };
+
+  it('conta os dias da meta diária e o total da semanal', () => {
+    const practice = [4, 5, 6].map((d): PracticeEntry => ({ kind: 'shadowing', amount: 5, at: at(d) }));
+    const c = withGoals();
+    const week = lastWeekSummary(c, progress(c, { practice }, at(11)))!;
+    expect(week.attention).toContain('Shadowing: meta cumprida em 3 de 7 dias.');
+    expect(week.attention).toContain('Textos da Trilha: 0 de 2 textos na semana.');
+    const done = lastWeekSummary(c, progress(c, { practice: [{ kind: 'trail', amount: 2, at: at(9) }] }, at(11)))!;
+    expect(done.good).toContain('Textos da Trilha: 2 textos, meta da semana cumprida.');
+  });
 });

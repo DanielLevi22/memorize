@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goTo, openApp, readTable, writeRow } from './helpers';
+import { emptyReading, goTo, openApp, openKaraoke, openReading, readTable, writeRow } from './helpers';
 
 const main = (page: Page) => page.locator('main');
 const button = (page: Page, name: string | RegExp) => main(page).getByRole('button', { name });
@@ -174,4 +174,59 @@ test('objetivos: avisos, dia em branco, resumo da semana e marco', async ({ page
   await page.reload();
   await goTo(page, 'Objetivos');
   await expect(main(page)).toContainText('10 é o próximo marco');
+});
+
+test('objetivos: outras funções contam sozinhas para as metas', async ({ page }) => {
+  await openApp(page);
+  await createChallenge(page, 'Desafio dos 100 dias', async () => {
+    for (const name of ['Playlist', 'Karaokê', 'Leitura', 'Textos da Trilha', 'Frases dominadas', 'Escrita na Leitura', 'Exame de nível']) {
+      await button(page, new RegExp(`^${name}$`)).click();
+    }
+    await page.getByRole('group', { name: 'Escrita na Leitura', exact: true }).getByLabel('Quanto').fill('2');
+    await page.getByRole('group', { name: 'Textos da Trilha', exact: true }).getByLabel('Quanto').fill('1');
+    await button(page, 'Exame de nível').click();
+  });
+  await expect(main(page)).toContainText('Escrever mais 2 frases na Leitura');
+  await expect(main(page)).toContainText('Meta da semana, até sábado');
+  await expect(main(page)).not.toContainText('Exame de nível');
+
+  const line = (id: string, original: string) => ({ id, original, translated: '', highlights: [], mastered: false });
+  await openReading(page, { ...emptyReading, cefrLevel: 'A1', lines: [line('l1', 'Hello there.'), line('l2', 'Good night.')] });
+  await page.getByRole('button', { name: 'Texto + Áudio' }).click();
+  await page.getByRole('button', { name: 'Modo Escrita' }).click();
+  // Errar, tentar de novo e acertar é uma frase só
+  await page.locator('#writing-input-0').fill('Hello');
+  await page.locator('#writing-input-0').press('Enter');
+  await page.locator('#writing-input-0').fill('Hello there');
+  await page.locator('#writing-input-0').press('Enter');
+  await page.locator('#writing-input-1').fill('Good night');
+  await page.locator('#writing-input-1').press('Enter');
+  const amounts = async () => Object.fromEntries((await readTable(page, 'practiceLogs')).map(l => [l.id.startsWith('mastered') ? l.id : l.kind, l.amount]));
+  await expect.poll(amounts).toMatchObject({ writing: 2, 'mastered:l1': 1, 'mastered:l2': 1, trail: 1 });
+  await goTo(page, 'Objetivos');
+  await expect.poll(amounts).toHaveProperty('reading');
+
+  await openKaraoke(page);
+  await expect.poll(amounts, { timeout: 10_000 }).toMatchObject({ karaoke: 1 });
+
+  await goTo(page, 'Playlist');
+  await page.getByText('Minha Playlist').first().click();
+  await page.getByText('Faixa de Teste').first().click();
+  await expect.poll(amounts, { timeout: 10_000 }).toHaveProperty('playlist');
+
+  await goTo(page, 'Objetivos');
+  await expect(main(page)).toContainText('Escrita na Leitura: meta cumprida');
+  await expect(main(page)).toContainText('Textos da Trilha: meta cumprida');
+  await expect(main(page)).toContainText('Cantar mais 2 músicas no Karaokê');
+  await expect(main(page)).toContainText('2 de 10 frases');
+
+  await button(page, 'Editar desafio').click();
+  await page.getByRole('group', { name: 'Karaokê', exact: true }).getByLabel('Quanto').fill('1');
+  await button(page, 'Playlist').click();
+  await button(page, 'Salvar mudanças').click();
+  await expect(page.getByRole('dialog')).toContainText('de 20 min por dia para sem meta');
+  await expect(page.getByRole('dialog')).toContainText('de 3 músicas por semana para 1 música por semana');
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+  await expect(main(page)).toContainText('Karaokê: meta cumprida');
+  await expect(main(page)).not.toContainText('na Playlist');
 });

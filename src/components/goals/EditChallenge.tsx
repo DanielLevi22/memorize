@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import type { Challenge } from '../../types';
+import type { Challenge, ChallengeGoal, GoalKind } from '../../types';
 import { formatDate, formatMinutes, latestRules, withNewRules, type ChallengeProgress } from '../../utils/challenge';
+import { goalInfo, goalText } from '../../utils/challengeGoals';
 import { alertsOf } from '../../utils/challengeInsights';
 import { toLocalDateStr } from '../../utils/localDate';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { AlertFields } from './AlertFields';
+import { ExtraGoals } from './ExtraGoals';
 import { BIG, NumberField, ACCENT_BUTTON, Section, ViewHeader } from './parts';
 
 interface EditChallengeProps {
@@ -28,11 +30,16 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
   const [minimumDay, setMinimumDay] = useState(latest.minimumDayMinutes);
   const [perDay, setPerDay] = useState(latest.phrasesPerDay);
   const [phrases, setPhrases] = useState(challenge.totalPhrases);
+  const [goals, setGoals] = useState(latest.goals ?? []);
   const [alerts, setAlerts] = useState(alertsOf(challenge));
   const [milestones, setMilestones] = useState(challenge.milestones);
   const [confirming, setConfirming] = useState<Action | null>(null);
 
   const hasPhrases = challenge.totalPhrases > 0;
+  const textOf = (list: ChallengeGoal[], kind: GoalKind) => {
+    const goal = list.find(g => g.kind === kind);
+    return goal ? goalText(goal) : 'sem meta';
+  };
   const orOff = (minutes: number) => minutes > 0 ? formatMinutes(minutes) : 'desligado';
   const rows: [string, string, string][] = [
     ['Quantos dias', `${challenge.days}`, `${days}`],
@@ -40,10 +47,12 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
     ['Mínimo por dia', formatMinutes(latest.minMinutes), formatMinutes(minMinutes)],
     ['Dia mínimo', orOff(latest.minimumDayMinutes), orOff(minimumDay)],
     ['Frases por dia', `${latest.phrasesPerDay}`, `${perDay}`],
-    ['Total de frases', `${challenge.totalPhrases}`, `${phrases}`]
+    ['Total de frases', `${challenge.totalPhrases}`, `${phrases}`],
+    ...[...new Set([...(latest.goals ?? []), ...goals].map(g => g.kind))].map((kind): [string, string, string] =>
+      [goalInfo(kind).name, textOf(latest.goals ?? [], kind), textOf(goals, kind)])
   ];
   const changes = rows.filter(([, before, after]) => before !== after);
-  const problem = days < 1 || minMinutes < 1 || (hasPhrases && (perDay < 1 || phrases < 1))
+  const problem = days < 1 || minMinutes < 1 || (hasPhrases && (perDay < 1 || phrases < 1)) || goals.some(g => g.amount < 1)
     ? 'Preencha todas as metas com pelo menos 1.'
     : minimumDay >= minMinutes ? 'O dia mínimo precisa ser menor que o mínimo por dia.' : null;
 
@@ -59,7 +68,7 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
     totalPhrases: phrases,
     rules: withNewRules(
       challenge,
-      { minMinutes, minimumDayMinutes: minimumDay, phrasesPerDay: perDay },
+      { minMinutes, minimumDayMinutes: minimumDay, phrasesPerDay: perDay, goals },
       progress.today.date,
       progress.today.won
     )
@@ -69,7 +78,7 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
     save: {
       title: 'Confirmar mudança?',
       text: progress.today.won
-        ? 'Hoje já valeu, então as metas diárias novas começam amanhã. Os dias já conquistados não mudam.'
+        ? 'Hoje já valeu, então as metas novas começam amanhã. Os dias já conquistados não mudam.'
         : 'Vale de hoje em diante. Os dias já conquistados não mudam.',
       confirm: 'Confirmar',
       cancel: 'Cancelar',
@@ -113,12 +122,15 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
             </>
           )}
         </div>
-        {problem && <p role="status" className="text-sm font-semibold text-destructive">{problem}</p>}
-        <div className="flex flex-wrap gap-3">
-          <Button className={`${BIG} ${ACCENT_BUTTON}`} disabled={changes.length === 0 || !!problem} onClick={() => setConfirming('save')}>Salvar mudanças</Button>
-          <Button variant="outline" className={BIG} onClick={onBack}>Cancelar</Button>
-        </div>
       </Section>
+
+      <ExtraGoals goals={goals} onChange={setGoals} />
+
+      {problem && <p role="status" className="text-sm font-semibold text-destructive">{problem}</p>}
+      <div className="flex flex-wrap gap-3">
+        <Button className={`${BIG} ${ACCENT_BUTTON}`} disabled={changes.length === 0 || !!problem} onClick={() => setConfirming('save')}>Salvar mudanças</Button>
+        <Button variant="outline" className={BIG} onClick={onBack}>Cancelar</Button>
+      </div>
 
       <AlertFields
         alerts={alerts}

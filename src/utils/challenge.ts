@@ -1,4 +1,4 @@
-import type { Challenge, ChallengeRules, MediaRef, MinedSentence, MiningItem, ReviewDay, WatchSession } from '../types';
+import type { Challenge, ChallengeGoal, ChallengeRules, GoalKind, MediaRef, MinedSentence, MiningItem, ReviewDay, WatchSession } from '../types';
 import { toLocalDateStr } from './localDate';
 
 const MINUTE = 60_000;
@@ -12,10 +12,24 @@ export interface CapturedPhrase {
   at: number;
 }
 
+/** Algo feito em outra função do app. */
+export interface PracticeEntry {
+  kind: GoalKind;
+  amount: number;
+  at: number;
+}
+
+export interface GoalProgress extends ChallengeGoal {
+  /** Feito no dia, na semana ou no desafio, conforme o período. */
+  done: number;
+  met: boolean;
+}
+
 export interface ChallengeRecords {
   sessions: WatchSession[];
   phrases: CapturedPhrase[];
   reviewDays: ReviewDay[];
+  practice: PracticeEntry[];
 }
 
 export interface ChallengeDay {
@@ -24,6 +38,7 @@ export interface ChallengeDay {
   phrases: number;
   /** As revisões foram zeradas neste dia. */
   reviewed: boolean;
+  practice: Partial<Record<GoalKind, number>>;
   rules: ChallengeRules;
   status: 'won' | 'minimum' | 'missed' | 'off' | 'paused' | 'open';
   /** O plano pedia algo neste dia, que já terminou. */
@@ -50,6 +65,10 @@ export interface ChallengeProgress {
   paused: boolean;
   watchDone: boolean;
   phrasesDone: boolean;
+  /** Metas de outras funções em vigor hoje. */
+  goals: GoalProgress[];
+  /** As metas para o desafio inteiro foram cumpridas. As diárias e semanais não seguram a conclusão. */
+  goalsDone: boolean;
   complete: boolean;
 }
 
@@ -63,6 +82,9 @@ export function addDays(date: string, days: number): string {
   const [year, month, day] = date.split('-').map(Number);
   return toLocalDateStr(new Date(year, month - 1, day + days));
 }
+
+/** Domingo da semana de uma data. */
+export const weekStart = (date: string) => addDays(date, -weekdayOf(date));
 
 const weekdayOf = (date: string) => new Date(dateStart(date)).getDay();
 
@@ -168,6 +190,15 @@ export function computeProgress(challenge: Challenge, records: ChallengeRecords,
     phrasesByDay.set(date, (phrasesByDay.get(date) || 0) + 1);
   }
 
+  const practiceByDay = new Map<string, Partial<Record<GoalKind, number>>>();
+  for (const { kind, amount, at } of records.practice) {
+    if (at < startAt || at > now || pausedAt(at)) continue;
+    const date = toLocalDateStr(at);
+    const day = practiceByDay.get(date) ?? {};
+    day[kind] = (day[kind] ?? 0) + amount;
+    practiceByDay.set(date, day);
+  }
+
   let watchDays = initial?.days ?? 0;
   let streak = 0;
   let dayNumber = 0;
@@ -192,6 +223,7 @@ export function computeProgress(challenge: Challenge, records: ChallengeRecords,
     if (charged) phrasesExpected += rules.phrasesPerDay;
     days.push({
       date, minutes, rules, charged, phrases: phrasesByDay.get(date) || 0, reviewed: reviewed.has(date),
+      practice: practiceByDay.get(date) ?? {},
       status: won ? 'won' : kept ? 'minimum' : paused ? 'paused' : !planned(date) ? 'off' : charged ? 'missed' : 'open'
     });
   }
@@ -215,6 +247,12 @@ export function computeProgress(challenge: Challenge, records: ChallengeRecords,
 
   const watchDone = daysLeft <= 0 && watchMinutes >= challenge.totalHours * 60;
   const phrasesDone = phrases >= challenge.totalPhrases;
+  const goals = (todayRules.goals ?? []).map((goal): GoalProgress => {
+    const from = { day: today, week: weekStart(today), total: startDate }[goal.period];
+    const done = days.reduce((sum, d) => d.date >= from ? sum + (d.practice[goal.kind] ?? 0) : sum, 0);
+    return { ...goal, done, met: done >= goal.amount };
+  });
+  const goalsDone = goals.every(g => g.period !== 'total' || g.met);
   return {
     dayNumber,
     watchDays,
@@ -230,7 +268,9 @@ export function computeProgress(challenge: Challenge, records: ChallengeRecords,
     paused,
     watchDone,
     phrasesDone,
-    complete: watchDone && phrasesDone
+    goals,
+    goalsDone,
+    complete: watchDone && phrasesDone && goalsDone
   };
 }
 
@@ -248,7 +288,8 @@ export function withNewRules(
   const current = rulesOn(challenge, from);
   const same = current.minMinutes === changes.minMinutes
     && current.minimumDayMinutes === changes.minimumDayMinutes
-    && current.phrasesPerDay === changes.phrasesPerDay;
+    && current.phrasesPerDay === changes.phrasesPerDay
+    && JSON.stringify(current.goals ?? []) === JSON.stringify(changes.goals ?? []);
   if (same) return challenge.rules;
   return [...challenge.rules.filter(r => r.from < from), { from, ...changes }];
 }

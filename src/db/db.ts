@@ -1,12 +1,12 @@
 import { toLocalDateStr, todayLocalStr } from '../utils/localDate';
 import Dexie, { type Table } from 'dexie';
-import type { Deletion, ReadingImportJob, Deck, Card, Note, Revision, DeckPreset, TextResource, ReadingSession, ReadingCollection, ChatMessage, AudioTrack, Playlist, CefrExam, CefrExamAttempt, MiningItem, MinedSentence, Challenge, WatchSession, ReviewDay } from '../types';
+import type { Deletion, ReadingImportJob, Deck, Card, Note, Revision, DeckPreset, TextResource, ReadingSession, ReadingCollection, ChatMessage, AudioTrack, Playlist, CefrExam, CefrExamAttempt, MiningItem, MinedSentence, Challenge, WatchSession, ReviewDay, PracticeLog } from '../types';
 
 /** Tabelas que entram na sincronização e no backup. */
 export const SYNCED_TABLES = [
   'presets', 'readingCollections', 'decks', 'notes', 'cards', 'texts', 'playlists', 'audioTracks',
   'revisions', 'readingSessions', 'chatMessages', 'minedSentences', 'cefrExamAttempts',
-  'challenges', 'watchSessions', 'reviewDays'
+  'challenges', 'watchSessions', 'reviewDays', 'practiceLogs'
 ] as const;
 export type SyncedTable = typeof SYNCED_TABLES[number];
 
@@ -39,6 +39,7 @@ class MemorizeDatabase extends Dexie {
   challenges!: Table<Challenge>;
   watchSessions!: Table<WatchSession>;
   reviewDays!: Table<ReviewDay>;
+  practiceLogs!: Table<PracticeLog>;
 
   deletions!: Table<Deletion>;
   importJobs!: Table<ReadingImportJob>;
@@ -373,6 +374,11 @@ class MemorizeDatabase extends Dexie {
       challenges: 'id, status, createdAt',
       watchSessions: 'id, createdAt',
       reviewDays: 'id'
+    });
+
+    // v18: práticas que contam para as metas do desafio
+    this.version(18).stores({
+      practiceLogs: 'id, timestamp'
     });
 
     for (const name of SYNCED_TABLES) {

@@ -413,6 +413,32 @@ export interface ChallengeRules {
   /** Minutos que mantêm a sequência em um dia ruim; 0 desliga. */
   minimumDayMinutes: number;
   phrasesPerDay: number;
+  /** Metas de outras funções do app. Nenhuma delas impede o dia de contar. */
+  goals?: ChallengeGoal[];
+}
+
+/** Práticas anotadas em `practiceLogs`. Minutos para `playlist` e `reading`; nas outras, quantidade. */
+export type PracticeKind =
+  | 'playlist' | 'karaoke' | 'reading' | 'trail' | 'mastered' | 'shadowing' | 'pronunciation' | 'conversation'
+  | 'spokenCards' | 'writing' | 'writtenCards';
+
+/** `newCards` e `exams` saem das revisões e das tentativas de exame, que já ficam guardadas. */
+export type GoalKind = PracticeKind | 'newCards' | 'exams';
+
+export interface ChallengeGoal {
+  kind: GoalKind;
+  amount: number;
+  /** A semana vai de domingo a sábado. */
+  period: 'day' | 'week' | 'total';
+}
+
+/** Prática feita no app. Vários acontecimentos próximos somam em um registro. */
+export interface PracticeLog {
+  id: string;
+  kind: PracticeKind;
+  amount: number;
+  timestamp: number;
+  updatedAt: number;
 }
 
 export interface ChallengeAlerts {

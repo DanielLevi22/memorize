@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Challenge, WatchSession } from '../types';
+import type { Challenge, ChallengeGoal, GoalKind, WatchSession } from '../types';
 import { collectPhrases, computeProgress, formatMinutes, withNewRules, type ChallengeRecords } from './challenge';
 import { adjustTimer, elapsedMs, fitSegments, isForgotten, pauseTimer, resumeTimer, startTimer, timerToSession } from './watchTimer';
 
@@ -21,7 +21,7 @@ const manual = (day: number, minutes: number): WatchSession => ({
   createdAt: at(day), updatedAt: at(day)
 });
 const progress = (c: Challenge, records: Partial<ChallengeRecords>, now: number) =>
-  computeProgress(c, { sessions: [], phrases: [], reviewDays: [], ...records }, now);
+  computeProgress(c, { sessions: [], phrases: [], reviewDays: [], practice: [], ...records }, now);
 
 describe('tempo assistido', () => {
   it('conta um dia por vez, mesmo com várias horas, e soma todas as horas', () => {
@@ -191,4 +191,44 @@ describe('cronômetro', () => {
 
 it('formata a duração', () => {
   expect([0, 45, 60, 94, 1660].map(formatMinutes)).toEqual(['0 min', '45 min', '1h', '1h34', '27h40']);
+});
+
+describe('metas de outras funções', () => {
+  // 1º de janeiro de 2026 é uma quinta-feira; a semana seguinte começa no dia 4
+  const withGoals = (goals: ChallengeGoal[], over: Partial<Challenge> = {}) =>
+    challenge({ rules: [{ from: date(1), minMinutes: 60, minimumDayMinutes: 10, phrasesPerDay: 10, goals }], ...over });
+  const did = (kind: GoalKind, day: number, amount: number) => ({ kind, amount, at: at(day) });
+
+  it('conta por dia, por semana e no desafio inteiro', () => {
+    const practice = [did('exams', 1, 1), did('trail', 3, 1), did('trail', 4, 1), did('shadowing', 5, 7), did('shadowing', 6, 4)];
+    const c = withGoals([
+      { kind: 'shadowing', amount: 5, period: 'day' }, { kind: 'trail', amount: 2, period: 'week' }, { kind: 'exams', amount: 1, period: 'total' }
+    ]);
+    expect(progress(c, { practice }, at(6)).goals.map(g => [g.done, g.met])).toEqual([[4, false], [1, false], [1, true]]);
+    expect(progress(c, { practice }, at(5)).goals[0]).toMatchObject({ done: 7, met: true });
+  });
+
+  it('não conta o que veio antes do início nem durante a pausa', () => {
+    const c = withGoals([{ kind: 'shadowing', amount: 5, period: 'total' }], { startAt: at(1, 13), pauses: [{ from: at(2, 0), to: at(3, 0) }] });
+    const p = progress(c, { practice: [did('shadowing', 1, 9), did('shadowing', 2, 9), did('shadowing', 3, 2)] }, at(4));
+    expect(p.goals[0].done).toBe(2);
+  });
+
+  it('só as metas do desafio inteiro seguram a conclusão, e nenhuma impede o dia', () => {
+    const over = { days: 1, totalHours: 1, totalPhrases: 0 };
+    const records = { sessions: [manual(1, 60)] };
+    const daily = progress(withGoals([{ kind: 'shadowing', amount: 5, period: 'day' }], over), records, at(1));
+    expect([daily.watchDays, daily.complete]).toEqual([1, true]);
+    const total = withGoals([{ kind: 'exams', amount: 1, period: 'total' }], over);
+    expect(progress(total, records, at(1)).complete).toBe(false);
+    expect(progress(total, { ...records, practice: [did('exams', 1, 1)] }, at(1)).complete).toBe(true);
+  });
+
+  it('mudar uma meta vale da data em diante', () => {
+    const c = withGoals([{ kind: 'shadowing', amount: 5, period: 'day' }]);
+    const { from: _from, ...rest } = c.rules[0];
+    expect(withNewRules(c, rest, date(3), false)).toBe(c.rules);
+    const rules = withNewRules(c, { ...rest, goals: [{ kind: 'shadowing', amount: 8, period: 'day' }] }, date(3), true);
+    expect(rules.map(r => [r.from, r.goals![0].amount])).toEqual([[date(1), 5], [date(4), 8]]);
+  });
 });

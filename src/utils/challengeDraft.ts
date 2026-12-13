@@ -1,4 +1,4 @@
-import type { Challenge, ChallengeAlerts } from '../types';
+import type { Challenge, ChallengeAlerts, ChallengeGoal } from '../types';
 import { dateStart } from './challenge';
 import { DEFAULT_ALERTS } from './challengeInsights';
 import { todayLocalStr } from './localDate';
@@ -18,6 +18,7 @@ export interface ChallengeDraft {
   /** Vazio cria um baralho com o nome do desafio. */
   deckId: string;
   trackReviews: boolean;
+  goals: ChallengeGoal[];
   minimumDayMinutes: number;
   alerts: ChallengeAlerts;
   milestones?: string[];
@@ -31,7 +32,7 @@ export const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const draft = (over: Partial<ChallengeDraft>): ChallengeDraft => ({
   name: 'Desafio dos 100 dias', startDate: todayLocalStr(), days: 100, minMinutes: 60, totalHours: 100,
   weekdays: [0, 1, 2, 3, 4, 5, 6], consecutive: false, minePhrases: true, totalPhrases: 1000, phrasesPerDay: 10,
-  deckId: '', trackReviews: true, minimumDayMinutes: 10, alerts: DEFAULT_ALERTS, milestones: ['', '', '', ''], startedBefore: false, initial: { days: 0, hours: 0, phrases: 0 }, ...over
+  deckId: '', trackReviews: true, goals: [], minimumDayMinutes: 10, alerts: DEFAULT_ALERTS, milestones: ['', '', '', ''], startedBefore: false, initial: { days: 0, hours: 0, phrases: 0 }, ...over
 });
 
 export const CHALLENGE_MODELS: { title: string; text: string; action: string; make: () => ChallengeDraft }[] = [
@@ -66,6 +67,7 @@ export function findDraftProblem(d: ChallengeDraft): string | null {
   if (d.weekdays.length === 0) return 'Escolha pelo menos um dia da semana.';
   if (d.minimumDayMinutes >= d.minMinutes) return 'O dia mínimo precisa ser menor que o tempo que faz o dia valer.';
   if (d.minePhrases && (d.totalPhrases < 1 || d.phrasesPerDay < 1)) return 'Diga quantas frases quer minerar por dia e no total.';
+  if (d.goals.some(g => g.amount < 1)) return 'Diga quanto quer fazer em cada meta extra.';
   if (d.startedBefore && d.initial.days >= d.days) return 'Os dias já feitos precisam ser menos que o total do desafio.';
   return null;
 }
@@ -85,7 +87,8 @@ export function draftToChallenge(d: ChallengeDraft, deckId: string | undefined, 
       from: d.startDate,
       minMinutes: d.minMinutes,
       minimumDayMinutes: d.minimumDayMinutes,
-      phrasesPerDay: d.minePhrases ? d.phrasesPerDay : 0
+      phrasesPerDay: d.minePhrases ? d.phrasesPerDay : 0,
+      goals: d.goals
     }],
     weekdays: d.weekdays,
     consecutive: d.consecutive,

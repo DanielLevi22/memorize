@@ -1,5 +1,6 @@
 import type { Challenge, ChallengeAlerts } from '../types';
-import { addDays, dateStart, formatMinutes, type ChallengeDay, type ChallengeProgress } from './challenge';
+import { goalCount, goalInfo } from './challengeGoals';
+import { addDays, formatMinutes, weekStart, type ChallengeDay, type ChallengeProgress } from './challenge';
 
 /** Também vale para desafios criados antes de os avisos existirem. */
 export const DEFAULT_ALERTS: ChallengeAlerts = { reviewsOver: 60, pace: true, weekly: true };
@@ -115,7 +116,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** Resumo da última semana completa, de domingo a sábado. `null` se o desafio ainda não existia. */
 export function lastWeekSummary(challenge: Challenge, progress: ChallengeProgress): WeekSummary | null {
   const { date: today } = progress.today;
-  const thisSunday = addDays(today, -new Date(dateStart(today)).getDay());
+  const thisSunday = weekStart(today);
   const from = addDays(thisSunday, -7);
   const to = addDays(thisSunday, -1);
   const days = progress.days.filter(d => d.date >= from && d.date <= to);
@@ -144,6 +145,27 @@ export function lastWeekSummary(challenge: Challenge, progress: ChallengeProgres
   if (challenge.trackReviews) {
     if (reviewDays === days.length) good.push('As revisões foram zeradas em todos os dias.');
     else attention.push(`As revisões foram zeradas em ${reviewDays} de ${plural(days.length, 'dia', 'dias')}.`);
+  }
+  for (const { kind, amount, period } of days.at(-1)!.rules.goals ?? []) {
+    const { name } = goalInfo(kind);
+    if (period === 'day') {
+      // A meta pode ter começado ou mudado no meio da semana
+      const asked = charged.flatMap(d => {
+        const goal = d.rules.goals?.find(g => g.kind === kind && g.period === 'day');
+        return goal ? [(d.practice[kind] ?? 0) >= goal.amount] : [];
+      });
+      if (asked.length === 0) continue;
+      const met = asked.filter(Boolean).length;
+      if (met === asked.length) good.push(`${name}: meta cumprida em todos os dias planejados.`);
+      else attention.push(`${name}: meta cumprida em ${met} de ${plural(asked.length, 'dia', 'dias')}.`);
+    } else if (period === 'week') {
+      const done = Math.floor(days.reduce((sum, d) => sum + (d.practice[kind] ?? 0), 0));
+      if (done >= amount) good.push(`${name}: ${goalCount(kind, done)}, meta da semana cumprida.`);
+      // Semana incompleta ou com pausa não teve o tempo combinado
+      else if (days.length === 7 && days.every(d => d.status !== 'paused')) {
+        attention.push(`${name}: ${done} de ${goalCount(kind, amount)} na semana.`);
+      }
+    }
   }
   return { from, to, days, won, planned, minutes, phrases, phrasesGoal, reviewDays, good, attention };
 }

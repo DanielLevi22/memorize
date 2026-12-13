@@ -11,6 +11,7 @@ import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import { toast } from 'sonner';
+import { usePracticeTime } from '../utils/practiceLog';
 
 interface PlaylistPageProps {
   onPlayTrackInKaraoke?: (trackId: string) => void;
@@ -39,6 +40,8 @@ export const PlaylistPage: React.FC<PlaylistPageProps> = ({ onPlayTrackInKaraoke
   
   // Audio Refs
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // O sistema pode pausar o áudio (ligação, fone desconectado) sem a tela saber
+  usePracticeTime('playlist', isPlaying, () => !!audioRef.current && !audioRef.current.paused);
   const progressIntervalRef = useRef<number | null>(null);
   const [activeAudioUrl, setActiveAudioUrl] = useState<string>('');
   const [playlistCoverUrls, setPlaylistCoverUrls] = useState<Record<string, string>>({});

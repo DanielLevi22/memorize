@@ -10,6 +10,7 @@ import { diffWords, type DiffWord } from '../utils/srs';
 import { ShadowingDialog } from '../components/ShadowingDialog';
 import { playSegment } from '../utils/shadowing';
 import { findMissedWords, pronunciationSimilarity } from '../utils/phoneticScoring';
+import { logPractice } from '../utils/practiceLog';
 import { markSpeakingPractice } from '../utils/todayPlan';
 import { computeWordHighlights } from '../utils/karaokeHighlight';
 import { separateVocalsCloud } from '../utils/vocalSeparationCloud';
@@ -816,6 +817,7 @@ export const KaraokePage: React.FC<KaraokePageProps> = ({
     };
 
     audio.onended = () => {
+      void logPractice('karaoke');
       // Recomeçar a faixa é uma nova tentativa de canto: notas e balões voltam do zero
       resetPronunciationSession();
 
