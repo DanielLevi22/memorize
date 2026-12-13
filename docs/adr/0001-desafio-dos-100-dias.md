@@ -79,6 +79,8 @@ Regras da contagem:
 - Com o Memorize fechado, a extensão usa as últimas metas recebidas e envia tudo quando o app abrir.
 - Com o desafio pausado, a extensão não conta nada para ele.
 
+**Frases separadas.** Quem não quer clicar durante o episódio pode pedir que a extensão separe as melhores falas e pergunte no fim, ou que guarde sozinha até completar a meta do dia. Fica desligado até o usuário ligar no painel da extensão, porque é um jeito de assistir naquele computador, e não parte do plano. O clique vale sempre e conta primeiro. A escolha usa regras, sem IA paga, e guardar tudo foi descartado: centenas de falas por episódio encheriam o baralho de cartões fracos.
+
 ### 6. Toda frase minerada vira cartão e entra na Leitura
 
 Uma série é uma pasta, e cada episódio é um texto dentro dela:
@@ -154,7 +156,7 @@ Nada aqui depende de API paga ou de servidor próprio. Os dados ficam no aparelh
 
 Ao guardar uma frase, a extensão grava também o áudio original, para o cartão ter a voz do personagem. O texto continua visível: o cartão não vira exercício de escuta. Regras:
 
-- só áudio, só alguns segundos e só quando o usuário guardar a frase;
+- só áudio e só alguns segundos, quando o usuário guardar a frase ou ligar as frases separadas. Nesse caso, os trechos das candidatas ficam no navegador até a escolha, no máximo 7 dias, e os recusados são apagados;
 - fica no aparelho e no Drive do próprio usuário, criptografado;
 - não acompanha baralhos exportados ou compartilhados;
 - capta apenas o som que a aba está tocando, sem contornar a proteção do vídeo.

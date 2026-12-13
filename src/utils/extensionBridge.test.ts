@@ -4,7 +4,7 @@ import '../../extensao/nucleo.js';
 import { db, deletionKey, miningDb } from '../db/db';
 import type { Challenge, WatchSession } from '../types';
 import { phraseKey } from './challenge';
-import { buildExtensionPlan, receiveFromExtension, type ExtensionPhrase } from './extensionBridge';
+import { buildExtensionPlan, readKnownPhrases, receiveFromExtension, type ExtensionPhrase } from './extensionBridge';
 
 type Segment = { start: number; end: number };
 const core = (globalThis as any).MemorizeNucleo as {
@@ -68,6 +68,15 @@ describe('contas da extensão', () => {
     expect(segments).toEqual([{ start: 0, end: 60_500 }]);
     core.extendSegments(segments, { at: 60_500, positionMs: 60_500 }, 8_000_000, 61_000);
     expect(segments).toEqual([{ start: 0, end: 60_500 }]);
+  });
+});
+
+describe('readKnownPhrases', () => {
+  it('junta cartões e frases guardadas, sem formatação nem repetição', async () => {
+    await db.cards.bulkPut([{ id: '1', front: 'I <b>gave up</b>.' }, { id: '2', front: 'I gave up!' }] as never[]);
+    await db.minedSentences.put({ id: '3', originalText: 'That was close.', translation: '', timestamp: 1 } as never);
+    expect(await readKnownPhrases()).toEqual(['i gave up', 'that was close']);
+    await db.cards.clear();
   });
 });
 

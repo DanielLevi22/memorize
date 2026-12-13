@@ -101,14 +101,26 @@ async function readPlan(): Promise<ExtensionPlan> {
   return buildExtensionPlan(challenge, sessions, collectPhrases(pending, mined), Date.now());
 }
 
+/** Frases que o usuário já tem, para a extensão não sugerir de novo o que ele estuda. */
+export async function readKnownPhrases(): Promise<string[]> {
+  const [cards, mined] = await Promise.all([db.cards.toArray(), db.minedSentences.toArray()]);
+  const texts = [...cards.map(c => (c.front || '').replace(/<[^>]*>/g, ' ')), ...mined.map(s => s.originalText || '')];
+  return [...new Set(texts.map(phraseKey))].filter(Boolean);
+}
+
 /** Liga o app à extensão do navegador, se ela estiver instalada. Devolve a função que desliga. */
 export function startExtensionBridge(): () => void {
   let subscription: Subscription | undefined;
 
+  const sendKnown = () => void readKnownPhrases().then(phrases => post({ type: 'known', phrases }), err => console.error('Extensão: frases não enviadas.', err));
+
   const receive = async ({ source, origin, data }: MessageEvent) => {
     if (source !== window || origin !== location.origin || data?.from !== 'memorize-extension' || data.type !== 'inbox') return;
     // Só quem tem a extensão paga o custo de acompanhar o banco
-    subscription ??= liveQuery(readPlan).subscribe(plan => post({ type: 'plan', plan }), err => console.error('Extensão: metas não enviadas.', err));
+    if (!subscription) {
+      subscription = liveQuery(readPlan).subscribe(plan => post({ type: 'plan', plan }), err => console.error('Extensão: metas não enviadas.', err));
+      sendKnown();
+    }
     const { sessions = [], phrases = [], audios = [] } = data;
     if (sessions.length === 0 && phrases.length === 0 && audios.length === 0) return;
     try {
@@ -131,7 +143,12 @@ export function startExtensionBridge(): () => void {
     }
   };
   // Aba que ficou aberta de um dia para o outro
-  const refresh = () => { if (subscription && document.visibilityState === 'visible') void readPlan().then(plan => post({ type: 'plan', plan })); };
+  const refresh = () => {
+    if (!subscription) return;
+    if (document.visibilityState === 'visible') void readPlan().then(plan => post({ type: 'plan', plan }));
+    // Ao sair do app, talvez para assistir, a extensão fica com os cartões em dia
+    else sendKnown();
+  };
 
   window.addEventListener('message', receive);
   document.addEventListener('visibilitychange', refresh);

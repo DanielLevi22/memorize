@@ -92,6 +92,11 @@
     if (message.target !== 'gravador') return false;
     const mine = !!recording && tab?.id === recording.tabId;
     if (message.type === 'state') respond({ on: mine, since: recording?.since });
+    // Tocado aqui, o toque não entra no áudio que está sendo captado da aba
+    if (message.type === 'chime') {
+      globalThis.memorizeTocar(message.all).then(played => respond({ played }), err => respond({ error: String(err) }));
+      return true;
+    }
     if (message.type === 'stop') { if (mine) stop(); respond({ on: false }); }
     if (message.type === 'start') {
       start(message).then(() => respond({ on: true }), err => { stop(); respond({ on: false, error: String(err) }); });
