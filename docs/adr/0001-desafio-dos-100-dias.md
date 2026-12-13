@@ -15,7 +15,7 @@ Hoje o Memorize mostra o que estudar no dia, mas não acompanha um objetivo long
 
 Boa parte disso acontece fora do app, na Netflix do computador e na TV, e a Netflix não oferece uma API pública para consultar o que foi assistido. Ao mesmo tempo, o que acontece dentro do app só é registrado em parte.
 
-As etapas 1, 2 e 3 da ordem sugerida estão implementadas na aba Objetivos. Os sete fluxos, com todas as telas e variações, estão no [mockup](https://claude.ai/artifact/5VGzQ76qqdtke8cmop5yU5) (privado).
+As etapas 1, 2 e 3 da ordem sugerida estão implementadas na aba Objetivos, e a 4 na pasta [extensao](../../extensao/README.md). Os sete fluxos, com todas as telas e variações, estão no [mockup](https://claude.ai/artifact/5VGzQ76qqdtke8cmop5yU5) (privado).
 
 ## Termos
 
@@ -200,11 +200,11 @@ Frases mineradas, revisões, sessões de leitura, mensagens da conversação e e
 
 ## Investigação da extensão
 
-A pasta `extensao/` tem uma extensão de teste que mostra, na página da Netflix, o que dá para ler. Em 13/12/2026 ela foi testada com um episódio real, no Chrome do computador. A troca de dados com o app foi testada em páginas simuladas (`e2e/extension.spec.ts`).
+Em 13/12/2026, uma extensão de teste mostrou o que dá para ler da Netflix, com um episódio real no Chrome do computador. A troca de dados com o app foi testada em páginas simuladas (`e2e/extension.spec.ts`).
 
 | Pergunta | Resultado |
 |---|---|
-| Série, temporada e episódio | Funciona. O player informa o id do vídeo, e a própria Netflix devolve o resto. O título do episódio veio em português, então o vínculo deve usar o id, e não o nome |
+| Série, temporada e episódio | Funciona. O player informa o id do vídeo, e a própria Netflix devolve o resto. O título do episódio veio em português, então a extensão guarda o primeiro nome visto para cada id, e a série não se divide em duas pastas quando o idioma muda |
 | Legenda | Funciona, com a frase que está na tela |
 | Tempo | Funciona, contando só enquanto toca |
 | Voltar a uma cena | Funciona |

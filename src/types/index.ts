@@ -375,6 +375,7 @@ export interface MiningItem {
   theme?: string;
   /** De onde a frase saiu. Com ele, a frase vai sozinha para a Leitura e para o baralho do desafio. */
   media?: MediaRef;
+  scene?: SceneRef;
   createdAt: number;
   updatedAt: number;
 }
@@ -390,11 +391,18 @@ export interface MinedSentence {
   /** Quando a frase foi guardada. É este dia que conta na meta, e não o da saída da fila. */
   capturedAt?: number;
   media?: MediaRef;
+  scene?: SceneRef;
   /** Texto da Leitura que recebeu a frase. */
   textId?: string;
   /** O usuário apagou a frase do texto; ela não deve voltar quando o texto for completado. */
   removedFromText?: boolean;
   updatedAt?: number;
+}
+
+/** Onde a frase foi dita, para poder abrir a cena de novo. */
+export interface SceneRef {
+  url: string;
+  positionMs: number;
 }
 
 /** Filme ou episódio. */

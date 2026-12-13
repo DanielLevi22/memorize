@@ -17,7 +17,7 @@ import {
 import { draftToChallenge, type ChallengeDraft } from '../utils/challengeDraft';
 import { loadPractice } from '../utils/challengeGoals';
 import { alertsOf, attentionPoints, lastWeekSummary, milestonesOf, readSeen, writeSeen, type ChallengeSeen } from '../utils/challengeInsights';
-import { completeEpisodeTexts, filePendingPhrases, savePhrase } from '../utils/challengePhrases';
+import { organizePhrases, savePhrase } from '../utils/challengePhrases';
 import { toLocalDateStr } from '../utils/localDate';
 import { readTimer, writeTimer, type TimerNote, type WatchTimer } from '../utils/watchTimer';
 
@@ -35,16 +35,6 @@ const PAGE = 'w-full max-w-5xl mx-auto py-2 flex flex-col gap-6';
 
 const updateChallenge = (id: string, changes: Partial<Challenge>) =>
   db.challenges.update(id, { ...changes, updatedAt: Date.now() });
-
-/** Leva as frases para a Leitura e o baralho. Sem internet elas esperam na fila, e a tela avisa. */
-async function organizePhrases() {
-  try {
-    await completeEpisodeTexts();
-    await filePendingPhrases();
-  } catch (err) {
-    console.warn('Frases ficaram na fila de Mineração:', err);
-  }
-}
 
 /** Aba Objetivos: o desafio com metas, calculado a partir do que o usuário fez. */
 export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks, onOpenTab }: GoalsPageProps) {

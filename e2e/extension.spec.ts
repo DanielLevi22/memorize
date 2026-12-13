@@ -1,54 +1,125 @@
-import { chromium, expect, test, type Page } from '@playwright/test';
+import { chromium, expect, test as base, type BrowserContext } from '@playwright/test';
 import path from 'node:path';
+import { goTo, openApp, readTable } from './helpers';
 
-/** Imita o que a página da Netflix oferece: estado do player, dados do episódio e legenda. */
+/** Imita o que a página da Netflix oferece: estado do player, legenda e atalhos de teclado. */
 const player = `<!doctype html><body><video></video>
-<div class="player-timedtext"><div class="player-timedtext-text-container"><span>That was</span><br><span>close.</span></div></div>
+<div class="player-timedtext"><div class="player-timedtext-text-container"><span>[door opens]</span><br><span>That was close.</span></div></div>
 <script>
-  const t = Number(new URLSearchParams(location.search).get('t'));
-  const session = { videoId: 102, currentTime: (t || 900) * 1000, duration: 2600000, playing: true, paused: false };
+  window.session = { videoId: Number(location.pathname.split('/')[2]), currentTime: 900000, duration: 2600000, playing: true, paused: false };
+  window.language = 'en';
+  window.shortcuts = [];
+  document.addEventListener('keydown', e => shortcuts.push(e.key));
   setInterval(() => { if (session.playing) session.currentTime += 100; }, 100);
   window.netflix = { appContext: { state: { playerApp: {
     getState: () => ({ videoPlayer: { playbackStateBySessionId: { s1: session } } }),
-    getAPI: () => ({ videoPlayer: { getVideoPlayerBySessionId: id => ({ seek: ms => { if (id === 's1') session.currentTime = ms; } }) } })
+    getAPI: () => ({ videoPlayer: { getVideoPlayerBySessionId: () => ({ getTimedTextTrack: () => ({ bcp47: language }) }) } })
   } } } };
 </script>`;
 const metadata = { video: {
-  type: 'show', title: 'The Blacklist', currentEpisode: 101,
-  seasons: [{ seq: 1, episodes: [{ id: 101, seq: 1, title: 'Pilot' }, { id: 102, seq: 2, title: 'The Freelancer' }] }]
+  id: 100, type: 'show', title: 'Bones', currentEpisode: 101,
+  seasons: [{ seq: 1, episodes: [{ id: 101, seq: 1 }, { id: 103, seq: 3 }] }]
 } };
 
-test('extensão: lê o episódio, volta a cena e troca dados com o Memorize', async ({ baseURL }, info) => {
-  const extension = path.resolve('extensao');
-  // O Chrome comum não aceita mais carregar extensões por linha de comando; o Chromium do Playwright aceita
-  const context = await chromium.launchPersistentContext(info.outputPath('perfil'), {
-    channel: 'chromium', args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]
-  });
-  try {
-    await context.route('https://www.netflix.com/**', route => route.request().url().includes('/metadata')
-      ? route.fulfill({ json: metadata })
-      : route.fulfill({ contentType: 'text/html', body: player }));
-    const netflix = await context.newPage();
-    await netflix.goto('https://www.netflix.com/watch/102');
-    const panel = netflix.getByRole('region', { name: 'Teste do Memorize' });
-    await expect(panel).toContainText('✓ Série e episódio: The Blacklist, T1 E2 (The Freelancer)');
-    await expect(panel).toContainText('✓ Legenda: That was close.');
-    await panel.getByRole('button', { name: 'Voltar 10 s' }).click();
-    await expect(panel).toContainText('✓ Voltar 10 s: funcionou');
-
-    const app = await context.newPage();
-    await app.goto(baseURL!);
-    const received = (page: Page) => page.evaluate(() => new Promise<any>(resolve => {
-      window.addEventListener('message', e => { if (e.data?.memorize === 'watching') resolve(e.data.value); });
-      window.postMessage({ memorize: 'hello' }, location.origin);
-      window.postMessage({ memorize: 'goals', value: '12 de 20 frases' }, location.origin);
-    }));
-    expect(await received(app)).toMatchObject({ title: 'The Blacklist', season: 1, episode: 2, videoId: '102' });
-    await expect(panel).toContainText('Metas do Memorize: 12 de 20 frases');
-
-    await panel.getByRole('button', { name: 'Testar link com minuto' }).click();
-    await expect(panel).toContainText('✓ Link com minuto: pedido 2:00, abriu em 2:0');
-  } finally {
+const test = base.extend<{ browserWithExtension: BrowserContext }>({
+  browserWithExtension: async ({ baseURL }, provide, info) => {
+    const extension = path.resolve('extensao');
+    // O Chrome comum não aceita mais carregar extensões por linha de comando; o Chromium do Playwright aceita
+    const context = await chromium.launchPersistentContext(info.outputPath('perfil'), {
+      channel: 'chromium', baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'allow',
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]
+    });
+    await context.route('https://api.mymemory.translated.net/**', route =>
+      route.fulfill({ json: { responseStatus: 200, responseData: { translatedText: 'Essa foi por pouco.' } } }));
+    await context.route('https://www.netflix.com/**', route => {
+      const url = route.request().url();
+      if (!url.includes('/metadata')) return route.fulfill({ contentType: 'text/html', body: player });
+      return url.endsWith('=999') ? route.fulfill({ status: 500 }) : route.fulfill({ json: metadata });
+    });
+    await provide(context);
     await context.close();
   }
+});
+
+test('extensão: tempo e frases vão para o desafio, e as metas aparecem na Netflix', async ({ browserWithExtension: context }) => {
+  test.setTimeout(120_000);
+  const app = await context.newPage();
+  await openApp(app);
+  await goTo(app, 'Objetivos');
+  await app.getByRole('button', { name: /: Desafio dos 100 dias/ }).click();
+  await app.getByLabel('Mínimo para o dia valer').fill('1');
+  await app.getByLabel('Ter um dia mínimo').click();
+  await app.getByRole('button', { name: 'Conferir desafio' }).click();
+  await app.getByRole('button', { name: 'Começar desafio' }).click();
+  await expect(app.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
+
+  const netflix = await context.newPage();
+  await netflix.goto('https://www.netflix.com/watch/103');
+  await netflix.mouse.move(200, 200);
+  await netflix.getByRole('button', { name: /0 min · 0 de 10 frases. Abrir painel/ }).click();
+  const panel = netflix.getByRole('region', { name: 'Memorize' });
+  await expect(panel).toContainText('Contando');
+  await expect(panel).toContainText('Vai junto: Bones, T1 E3, aos 15 min.');
+
+  // Guardar e desfazer
+  await panel.getByRole('button', { name: 'Guardar frase' }).click();
+  await expect(netflix.getByRole('status')).toContainText('Guardada: “That was close.”');
+  await expect(panel).toContainText('1 de 10');
+  await netflix.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(panel).toContainText('0 de 10');
+
+  // Escrever à mão não aciona os atalhos da Netflix
+  await panel.getByLabel('Frase', { exact: true }).fill('');
+  await panel.getByLabel('Frase', { exact: true }).pressSequentially('We will find it.');
+  expect(await netflix.evaluate(() => (window as any).shortcuts)).toEqual([]);
+  await panel.getByRole('button', { name: 'Guardar frase' }).click();
+  await panel.getByRole('button', { name: 'Guardar frase' }).click();
+  await expect(panel).toContainText('2 de 10');
+  await expect.poll(async () => (await readTable(app, 'minedSentences')).map(s => [s.originalText, s.media.episode, s.scene.url]).sort(), { timeout: 30_000 })
+    .toEqual([['That was close.', 3, 'https://www.netflix.com/watch/103'], ['We will find it.', 3, 'https://www.netflix.com/watch/103']]);
+  await expect(panel).toContainText('2 de 10');
+  expect((await readTable(app, 'readingCollections')).map(c => c.title)).toContain('Bones');
+
+  // Legenda em outro idioma não vira frase
+  await netflix.evaluate(() => { (window as any).language = 'pt-BR'; });
+  await expect(panel).toContainText('A legenda não está em inglês');
+  await netflix.evaluate(() => { (window as any).language = 'en'; });
+
+  // Um minuto assistido cumpre a meta deste desafio
+  await expect(panel).toContainText('O dia já vale', { timeout: 75_000 });
+  await netflix.evaluate(() => { (window as any).session.playing = false; });
+  await expect(panel).toContainText('Pausado');
+  await expect.poll(async () => (await readTable(app, 'watchSessions')).map(s => [s.title, s.season, s.episode, s.source])).toEqual([['Bones', 1, 3, 'extension']]);
+  await app.bringToFront();
+  await expect(app.locator('main')).toContainText('O dia já vale');
+
+  // Pausar no app interrompe a contagem na Netflix
+  await app.getByRole('button', { name: 'Editar desafio' }).click();
+  await app.getByRole('button', { name: 'Pausar desafio' }).click();
+  await expect(panel).toContainText('Desafio em pausa');
+});
+
+test('extensão: avisa sem desafio e pede o nome quando a Netflix não informa', async ({ browserWithExtension: context }) => {
+  const netflix = await context.newPage();
+  await netflix.goto('https://www.netflix.com/watch/999');
+  await netflix.mouse.move(200, 200);
+  await netflix.getByRole('button', { name: /Abrir painel/ }).click();
+  const panel = netflix.getByRole('region', { name: 'Memorize' });
+  await expect(panel).toContainText('Abra o Memorize neste navegador uma vez');
+
+  const app = await context.newPage();
+  await openApp(app);
+  await expect(panel).toContainText('Nenhum desafio');
+  await goTo(app, 'Objetivos');
+  await app.getByRole('button', { name: /: Desafio dos 100 dias/ }).click();
+  await app.getByRole('button', { name: 'Conferir desafio' }).click();
+  await app.getByRole('button', { name: 'Começar desafio' }).click();
+
+  await netflix.bringToFront();
+  await expect(panel).toContainText('O que você está assistindo?');
+  await panel.getByLabel('Série ou filme').fill('The Long Summer');
+  await panel.getByLabel('Tipo').selectOption('movie');
+  await panel.getByRole('button', { name: 'Usar neste vídeo' }).click();
+  await expect(panel).toContainText('Vai junto: The Long Summer');
+  await panel.screenshot({ path: test.info().outputPath('painel.png') });
 });
