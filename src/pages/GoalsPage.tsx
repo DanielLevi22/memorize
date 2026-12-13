@@ -10,11 +10,12 @@ import { BIG, ACCENT_BUTTON, useNow, ViewHeader } from '../components/goals/part
 import { WatchFlow } from '../components/goals/WatchFlow';
 import { Button } from '../components/ui/button';
 import { db, DEFAULT_PRESET_ID, miningDb } from '../db/db';
-import type { Challenge, Deck, WatchSession } from '../types';
+import type { AppTab, Challenge, Deck, WatchSession } from '../types';
 import {
   collectPhrases, computeProgress, countsFrom, formatDate, formatMinutes, latestRules, mediaLabel, rulesOn
 } from '../utils/challenge';
 import { draftToChallenge, type ChallengeDraft } from '../utils/challengeDraft';
+import { loadPractice } from '../utils/challengeGoals';
 import { alertsOf, attentionPoints, lastWeekSummary, milestonesOf, readSeen, writeSeen, type ChallengeSeen } from '../utils/challengeInsights';
 import { completeEpisodeTexts, filePendingPhrases, savePhrase } from '../utils/challengePhrases';
 import { toLocalDateStr } from '../utils/localDate';
@@ -25,6 +26,7 @@ interface GoalsPageProps {
   reviews: { pending: number; doneToday: number };
   onOpenMining: () => void;
   onOpenDecks: () => void;
+  onOpenTab: (tab: AppTab) => void;
 }
 
 type View = 'overview' | 'watch' | 'manual' | 'yesterday' | 'edit' | 'history' | 'attention' | 'week';
@@ -45,12 +47,18 @@ async function organizePhrases() {
 }
 
 /** Aba Objetivos: o desafio com metas, calculado a partir do que o usuário fez. */
-export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPageProps) {
+export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks, onOpenTab }: GoalsPageProps) {
   const challenges = useLiveQuery(() => db.challenges.orderBy('createdAt').reverse().toArray());
   const sessions = useLiveQuery(() => db.watchSessions.toArray());
   const reviewDays = useLiveQuery(() => db.reviewDays.toArray());
   const mined = useLiveQuery(() => db.minedSentences.toArray());
   const pendingItems = useLiveQuery(() => miningDb.miningItems.where('status').equals('pending').toArray());
+
+  // Só o desafio ativo mostra as outras metas
+  const practice = useLiveQuery(async () => {
+    const current = await db.challenges.where('status').equals('active').first();
+    return current ? loadPractice(current.startAt) : [];
+  });
 
   const now = useNow(30_000);
   const [timer, setTimerState] = useState<WatchTimer | null>(readTimer);
@@ -71,9 +79,9 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
   const creating = !!draft;
   useEffect(() => { document.querySelector('main')?.scrollTo(0, 0); }, [view, creating]);
 
-  const records = useMemo(() => sessions && reviewDays && mined && pendingItems
-    ? { sessions, reviewDays, phrases: collectPhrases(pendingItems, mined) }
-    : null, [sessions, reviewDays, mined, pendingItems]);
+  const records = useMemo(() => sessions && reviewDays && mined && pendingItems && practice
+    ? { sessions, reviewDays, practice, phrases: collectPhrases(pendingItems, mined) }
+    : null, [sessions, reviewDays, mined, pendingItems, practice]);
 
   const active = challenges?.find(c => c.status === 'active');
   // Os registros mudam entre um tique e outro; a hora usada nunca pode ser anterior a eles
@@ -349,6 +357,7 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
         onWeek={openWeek}
         onMine={onOpenMining}
         onReview={onOpenDecks}
+        onOpenTab={onOpenTab}
         onDeleteSession={id => db.watchSessions.delete(id)}
       />
     </div>

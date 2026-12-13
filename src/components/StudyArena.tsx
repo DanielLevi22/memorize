@@ -14,6 +14,7 @@ import {
   type DiffWord
 } from '../utils/srs';
 import type { UndoReview } from '../utils/review';
+import { logPractice } from '../utils/practiceLog';
 import { markSpeakingPractice } from '../utils/todayPlan';
 import { areCardSiblings } from '../utils/limits';
 import { Button } from './ui/button';
@@ -431,6 +432,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
 
     const diff = diffStrings(typedAnswer, expected);
     setCharDiffs(diff);
+    void logPractice('writtenCards', 1, expected);
 
     setIsAnswerCorrect(correct);
     setIsAlmostCorrect(almost);
@@ -495,6 +497,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
         setWordDiffs(diff);
         setSpeechSimilarity(similarity);
         markSpeakingPractice();
+        void logPractice('spokenCards', 1, expected);
 
         setIsAnswerCorrect(correct);
         setHasCheckedAnswer(true);

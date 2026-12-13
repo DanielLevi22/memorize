@@ -1675,6 +1675,7 @@ function MainApp() {
                 }}
                 onOpenMining={() => setActiveTab('mining')}
                 onOpenDecks={() => setActiveTab('cefr')}
+                onOpenTab={setActiveTab}
               />
             )}
 

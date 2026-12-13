@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ear, Mic, Pause, Play, RotateCcw, SkipForward, Sparkles } from 'lucide-react';
 import type { ErrorSource } from '../utils/errorCards';
 import { evaluateAttempt, isSpeechRecognitionSupported, listenOnce, PASS_SCORE, type ShadowingAttempt } from '../utils/shadowing';
+import { logPractice } from '../utils/practiceLog';
 import { markSpeakingPractice } from '../utils/todayPlan';
 import { SaveErrorsButton } from './SaveErrorsButton';
 import { Button } from './ui/button';
@@ -76,6 +77,7 @@ export function ShadowingDialog({ lines, startIndex = 0, playLine, source, onClo
 
           const result = evaluateAttempt(spoken, lines[i].text);
           markSpeakingPractice();
+          void logPractice('shadowing', 1, lines[i].text);
           setAttempt(result);
           setBest(prev => (result.score >= (prev[i]?.score ?? 0) ? { ...prev, [i]: result } : prev));
           setPhase('result');

@@ -45,6 +45,8 @@ test('shadowing na leitura: repete a frase errada, avança sozinho e conclui', a
   await expect(dialog).toContainText('Treino concluído!');
   await expect(dialog).toContainText('2 frase(s) praticada(s), precisão média de 100%');
   expect(await page.evaluate(() => (window as any).spoken)).toEqual([lines[0].original, lines[0].original, lines[1].original]);
+  // Três tentativas, duas frases
+  expect((await readTable(page, 'practiceLogs')).filter(l => l.kind === 'shadowing').map(l => l.amount)).toEqual([2]);
 });
 
 test('shadowing pausa quando ninguém fala', async ({ page }) => {

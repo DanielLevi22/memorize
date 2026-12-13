@@ -2,10 +2,12 @@ import { useState } from 'react';
 import type { Deck } from '../../types';
 import { computeProgress, formatDate, formatMinutes } from '../../utils/challenge';
 import { CHALLENGE_MODELS, draftToChallenge, findDraftProblem, WEEKDAYS, type ChallengeDraft } from '../../utils/challengeDraft';
+import { goalInfo, goalText } from '../../utils/challengeGoals';
 import { milestonesOf } from '../../utils/challengeInsights';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { AlertFields } from './AlertFields';
+import { ExtraGoals } from './ExtraGoals';
 import { BIG, CheckField, NumberField, ACCENT, ACCENT_BUTTON, Section, Toggle, ViewHeader } from './parts';
 
 export function ChallengeModels({ onPick }: { onPick: (draft: ChallengeDraft) => void }) {
@@ -43,7 +45,7 @@ export function ChallengeForm(props: ChallengeFormProps) {
 function ChallengeReview({ draft: d, decks, onBack, onStart }: ChallengeFormProps) {
   const [starting, setStarting] = useState(false);
   const [now] = useState(Date.now);
-  const end = computeProgress(draftToChallenge(d, undefined, now), { sessions: [], phrases: [], reviewDays: [] }, now).expectedEnd;
+  const end = computeProgress(draftToChallenge(d, undefined, now), { sessions: [], phrases: [], reviewDays: [], practice: [] }, now).expectedEnd;
 
   const rows: [string, string][] = [
     ['Duração', `${d.days} dias, de ${formatDate(d.startDate)} a ${formatDate(end ?? d.startDate)}`],
@@ -56,6 +58,7 @@ function ChallengeReview({ draft: d, decks, onBack, onStart }: ChallengeFormProp
     rows.push(['Baralho das frases', decks.find(deck => deck.id === d.deckId)?.name ?? `Novo: ${d.name.trim()}`]);
   }
   if (d.trackReviews) rows.push(['Revisões', 'Em dia']);
+  for (const goal of d.goals) rows.push([goalInfo(goal.kind).name, goalText(goal)]);
   if (d.minimumDayMinutes > 0) rows.push(['Dia mínimo', formatMinutes(d.minimumDayMinutes)]);
   const alerts = [
     d.trackReviews && d.alerts.reviewsOver > 0 && `Revisões acima de ${d.alerts.reviewsOver}`,
@@ -215,6 +218,8 @@ function ChallengeFields({ draft: d, decks, onChange, onBack, onCheck }: Challen
           onChange={trackReviews => set({ trackReviews })}
         />
       </Section>
+
+      <ExtraGoals goals={d.goals} onChange={goals => set({ goals })} />
 
       <AlertFields
         alerts={d.alerts}

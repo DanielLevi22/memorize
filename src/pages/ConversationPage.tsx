@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { SaveErrorsButton } from '../components/SaveErrorsButton';
+import { logPractice } from '../utils/practiceLog';
 import { markSpeakingPractice } from '../utils/todayPlan';
 import { useAI } from '../services/ai/AIContext';
 import type { ChatMessage, ChatPartner } from '../types';
@@ -426,6 +427,8 @@ Ensure the JSON is strictly formatted and contains only these keys. Do not outpu
 
     await db.chatMessages.add(userMessage);
     markSpeakingPractice();
+    // As mensagens somem ao limpar a conversa, então a prática é anotada à parte
+    void logPractice('conversation');
     setIsThinking(true);
 
     try {

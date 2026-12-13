@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { CheckCircle2, Trash2 } from 'lucide-react';
-import type { Challenge, WatchSession } from '../../types';
+import type { AppTab, Challenge, WatchSession } from '../../types';
 import { formatDate, formatMinutes, mediaLabel, sessionDate, sessionMinutes, type ChallengeProgress } from '../../utils/challenge';
+import { goalCount, goalDeadline, goalInfo } from '../../utils/challengeGoals';
 import { milestonesOf, type AttentionPoint } from '../../utils/challengeInsights';
 import { toLocalDateStr } from '../../utils/localDate';
 import { PLACE_TEXT } from '../../utils/watchTimer';
@@ -125,13 +126,13 @@ interface ChallengeOverviewProps {
   onWeek: () => void;
   onMine: () => void;
   onReview: () => void;
+  onOpenTab: (tab: AppTab) => void;
   onDeleteSession: (id: string) => Promise<void>;
 }
 
 export function ChallengeOverview({
   challenge, progress, sessions, timerOpen, attention, week, waitingPhrases, reviews, onEdit, onHistory, onResume, onWatch, onManual,
-  onYesterday, onAttention, onWeek, onMine, onReview,
-  onDeleteSession
+  onYesterday, onAttention, onWeek, onMine, onReview, onOpenTab, onDeleteSession
 }: ChallengeOverviewProps) {
   const { today, dayNumber, paused, streak } = progress;
   const { rules } = today;
@@ -149,7 +150,10 @@ export function ChallengeOverview({
   if (paused) subtitle = `Pausado desde ${formatDate(toLocalDateStr(challenge.pauses.at(-1)!.from))}. Nenhum dia é perdido.`;
   else if (dayNumber === 0) subtitle = `Começa em ${formatDate(challenge.startDate)}.`;
   else if (progress.expectedEnd) subtitle = `Dia ${dayNumber}. Sem falhar mais nenhum dia, você termina em ${formatDate(progress.expectedEnd)}.`;
-  else if (progress.watchDone) subtitle = 'Dias e horas concluídos. O desafio continua aberto até você terminar as frases, ou até decidir encerrar.';
+  else if (progress.watchDone) {
+    const missing = [!progress.phrasesDone && 'as frases', !progress.goalsDone && 'as outras metas'].filter(Boolean).join(' e ');
+    subtitle = `Dias e horas concluídos. O desafio continua aberto até você terminar ${missing}, ou até decidir encerrar.`;
+  }
 
   const status: string[] = [];
   if (streak > 0) status.push(`${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'}.`);
@@ -264,6 +268,21 @@ export function ChallengeOverview({
                 )}
               </p>
             ))}
+
+            {progress.goals.map(goal => {
+              const { name, todo, tab, action } = goalInfo(goal.kind);
+              return (
+                <GoalRow
+                  key={goal.kind}
+                  title={goal.met ? `${name}: meta cumprida` : todo(goalCount(goal.kind, Math.ceil(goal.amount - goal.done)))}
+                  amount={`${Math.floor(goal.done)} de ${goalCount(goal.kind, goal.amount)}`}
+                  meter={<Meter label={name} value={goal.done} max={goal.amount} />}
+                  note={goalDeadline(goal, today.date)}
+                >
+                  <Button variant="outline" className={ACTION} onClick={() => onOpenTab(tab)}>{action}</Button>
+                </GoalRow>
+              );
+            })}
           </div>
         </section>
       )}
