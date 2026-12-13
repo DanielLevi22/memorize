@@ -1418,6 +1418,8 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
       const at = findLine(lines, line, idx);
       return lines.filter((_, i) => i !== at);
     });
+    // Frase minerada em um desafio: sem esta marca, ela voltaria ao completar o texto do episódio
+    if (line?.id) await db.minedSentences.update(line.id, { removedFromText: true, updatedAt: Date.now() });
     if (editingLineIdx === idx) setEditingLineIdx(null);
   };
 

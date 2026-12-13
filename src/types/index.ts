@@ -373,6 +373,8 @@ export interface MiningItem {
   status: 'pending' | 'approved' | 'ignored';
   category?: 'movie' | 'series' | 'random';
   theme?: string;
+  /** De onde a frase saiu. Com ele, a frase vai sozinha para a Leitura e para o baralho do desafio. */
+  media?: MediaRef;
   createdAt: number;
   updatedAt: number;
 }
@@ -385,11 +387,83 @@ export interface MinedSentence {
   theme?: string;
   source: 'photo' | 'voice' | 'text';
   timestamp: number; // Date.now() when exported
+  /** Quando a frase foi guardada. É este dia que conta na meta, e não o da saída da fila. */
+  capturedAt?: number;
+  media?: MediaRef;
+  /** Texto da Leitura que recebeu a frase. */
+  textId?: string;
+  /** O usuário apagou a frase do texto; ela não deve voltar quando o texto for completado. */
+  removedFromText?: boolean;
+  updatedAt?: number;
 }
 
+/** Filme ou episódio. */
+export interface MediaRef {
+  title: string;
+  kind: 'series' | 'movie';
+  season?: number;
+  episode?: number;
+}
 
+/** Metas diárias em vigor a partir de uma data. Editar acrescenta uma regra e preserva os dias já contados. */
+export interface ChallengeRules {
+  from: string; // YYYY-MM-DD
+  /** Minutos assistidos para o dia valer. */
+  minMinutes: number;
+  /** Minutos que mantêm a sequência em um dia ruim; 0 desliga. */
+  minimumDayMinutes: number;
+  phrasesPerDay: number;
+}
+
+/** Desafio com metas. O progresso nunca é guardado aqui: sai sempre dos registros. */
+export interface Challenge {
+  id: string;
+  name: string;
+  status: 'active' | 'completed' | 'ended';
+  startDate: string; // YYYY-MM-DD
+  /** Só conta o que aconteceu depois disto. Ao recomeçar do zero no meio do dia, é a hora do recomeço. */
+  startAt: number;
+  days: number;
+  totalHours: number;
+  /** 0 = sem meta de frases. */
+  totalPhrases: number;
+  rules: ChallengeRules[];
+  /** Dias da semana planejados (0 = domingo). Fora deles nada é cobrado, mas o que for feito conta. */
+  weekdays: number[];
+  /** Exige dias seguidos: falhar um dia zera a contagem de dias. */
+  consecutive: boolean;
+  trackReviews: boolean;
+  /** Baralho que recebe todas as frases. */
+  deckId?: string;
+  /** O que já tinha sido feito antes de criar o desafio no app. */
+  initial?: { days: number; hours: number; phrases: number };
+  pauses: { from: number; to?: number }[];
+  endedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Tempo assistindo a um filme ou série. */
+export interface WatchSession extends MediaRef {
+  id: string;
+  place: 'tv' | 'computer' | 'phone';
+  source: 'timer' | 'manual' | 'extension';
+  /** Períodos em que o vídeo tocou. Ausente no registro manual. */
+  segments?: { start: number; end: number }[];
+  /** Só no registro manual: dia e duração informados. */
+  date?: string;
+  minutes?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Dia em que as revisões pendentes foram zeradas. Não dá para descobrir isso depois. */
+export interface ReviewDay {
+  id: string; // YYYY-MM-DD
+  timestamp: number;
+}
 
 /** Abas principais do aplicativo. */
 export type AppTab =
   | 'today' | 'dashboard' | 'stats' | 'cards' | 'profile' | 'settings' | 'history' | 'reading' | 'guide'
-  | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke' | 'library' | 'mining';
+  | 'conversation' | 'playlist' | 'cefr' | 'exams' | 'karaoke' | 'library' | 'mining' | 'goals';

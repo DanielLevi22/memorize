@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { goTo, openApp } from './helpers';
 
 const tabs = [
-  'Plano de Hoje', 'Dashboard', 'Exames', 'Leitura', 'Trilha de Leitura', 'Conversação', 'Estatísticas',
+  'Plano de Hoje', 'Objetivos', 'Dashboard', 'Exames', 'Leitura', 'Trilha de Leitura', 'Conversação', 'Estatísticas',
   'Baralhos', 'Playlist', 'Karaokê', 'Banco de Cards', 'Mineração', 'Meu Perfil', 'Configurações', 'Histórico', 'Guia'
 ];
 

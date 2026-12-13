@@ -74,6 +74,7 @@ const StatsDashboard = lazy(() => import('./components/StatsDashboard').then(m =
 const AppGuideDocs = lazy(() => import('./components/AppGuideDocs').then(m => ({ default: m.AppGuideDocs })));
 const AiGeneratorModal = lazy(() => import('./components/AiGeneratorModal').then(m => ({ default: m.AiGeneratorModal })));
 const TodayPage = lazy(() => import('./pages/TodayPage').then(m => ({ default: m.TodayPage })));
+const GoalsPage = lazy(() => import('./pages/GoalsPage').then(m => ({ default: m.GoalsPage })));
 
 const stripHtmlTags = (str: string) => {
   if (!str) return '';
@@ -543,6 +544,15 @@ function MainApp() {
   }
 
   const totalLearned = cards ? cards.filter(c => c.interval > 0 && c.dueDate > todayStr).length : 0;
+
+  // Anota o dia em que as revisões foram zeradas: depois não há como descobrir
+  const reviewsCleared = !!decks?.length && !!cards && !!revisions && !!presets && totalDue === 0;
+  useEffect(() => {
+    if (!reviewsCleared) return;
+    db.reviewDays.get(todayStr)
+      .then(day => day || db.reviewDays.put({ id: todayStr, timestamp: Date.now() }))
+      .catch(err => console.error('Falha ao anotar o dia com revisões zeradas:', err));
+  }, [reviewsCleared, todayStr]);
 
   // --- NOTIFICAÇÕES (dispara quando totalDue muda) ---
   useEffect(() => {
@@ -1653,6 +1663,18 @@ function MainApp() {
                 onOpenText={handleOpenText}
                 onOpenLibrary={() => setActiveTab('library')}
                 onOpenConversation={() => setActiveTab('conversation')}
+              />
+            )}
+
+            {activeTab === 'goals' && decks && cards && (
+              <GoalsPage
+                decks={decks}
+                reviews={{
+                  pending: totalDue,
+                  doneToday: decks.reduce((sum, deck) => sum + getDeckStudyCountsToday(deck.id).reviewsStudied, 0)
+                }}
+                onOpenMining={() => setActiveTab('mining')}
+                onOpenDecks={() => setActiveTab('cefr')}
               />
             )}
 
