@@ -24,6 +24,7 @@
   let cue;                  // fala na tela, ou a última: { text, start, end, ended, finish, saved }
   let editing;              // fala que estava no campo quando o usuário começou a mexer no texto
   let audio = { on: false };
+  let audioHint = true;     // explica uma vez por página como ligar o áudio, menos a quem acabou de desligar
   const undone = new Set();
   let open = false;
   let notice;               // { text, until, undo? }; `undo` existe só quando uma frase foi guardada; `offer` abre a escolha
@@ -113,8 +114,11 @@
     return dataUrl;
   };
   const attachAudio = async (id, from) => {
+    const shown = notice;
     const dataUrl = await cutAudio(from);
-    if (dataUrl && !undone.has(id)) await chrome.storage.local.set({ [`audio:${id}`]: { id, dataUrl } });
+    if (undone.has(id)) return;
+    if (!dataUrl) return say(`Não deu para gravar o áudio de “${from.text}”. A frase ficou só com o texto.`, notice === shown ? shown?.undo : undefined);
+    await chrome.storage.local.set({ [`audio:${id}`]: { id, dataUrl } });
   };
   const hasAudio = from => audio.on && !!from && from.start - BEFORE_MS > audio.since;
 
@@ -146,12 +150,14 @@
       id, text, media, at: Date.now(),
       scene: { url: `https://www.netflix.com/watch/${session.videoId}`, positionMs: Math.round(session.positionMs) }
     } });
-    if (withAudio) attachAudio(id, from).catch(err => console.warn('Memorize: frase sem áudio.', err));
-    say(repeated ? `Você já tinha guardado “${text}”. Entra neste episódio, mas não conta de novo.` : `Frase guardada${withAudio ? ' com o áudio' : ''}: “${text}”`, async () => {
+    const hint = !audio.on && audioHint ? ' Para levar a voz do personagem, clique no ícone do Memorize na barra do navegador.' : '';
+    if (hint) audioHint = false;
+    say(repeated ? `Você já tinha guardado “${text}”. Entra neste episódio, mas não conta de novo.` : `Frase guardada ${withAudio ? 'com' : 'sem'} o áudio: “${text}”${hint}`, async () => {
       undone.add(id);
       delete store[`phrase:${id}`];
       await chrome.storage.local.remove([`phrase:${id}`, `audio:${id}`]);
     });
+    if (withAudio) attachAudio(id, from).catch(err => console.warn('Memorize: frase sem áudio.', err));
   };
 
   // ---- Frases separadas ----
@@ -624,7 +630,6 @@
     $('.sound').hidden = !plan;
     $('[name=sound]').checked = store.sound !== false;
 
-    $('.audio').hidden = !plan;
     $('.audio button').hidden = !audio.on;
     text('.audio p', audio.on ? 'Ligado. As frases da legenda vão com a voz do personagem.'
       : audio.failed ? 'Não foi possível ligar. Recarregue a página e clique de novo no ícone do Memorize na barra do navegador.'
@@ -668,7 +673,7 @@
     if (!open) toggle();
     textarea.focus();
   };
-  $('.audio button').onclick = () => void askAudio('stop');
+  $('.audio button').onclick = () => { audioHint = false; void askAudio('stop'); };
   $('.notice button').onclick = () => {
     const { undo, offer } = notice;
     if (offer) return void openChoice(offer);
@@ -713,8 +718,20 @@
     host.addEventListener(type, e => e.stopPropagation());
   }
   window.addEventListener('mousemove', () => { lastMove = Date.now(); }, { passive: true, capture: true });
-  window.addEventListener('pagehide', saveSession);
-  document.addEventListener('fullscreenchange', render);
+  // Com o som da aba captado, o Chrome prende a tela cheia dentro da janela. A janela acompanha o vídeo
+  let windowBefore; // pedido em andamento ou concluído: como a janela estava
+  const followFullscreen = () => {
+    if (document.fullscreenElement && audio.on) {
+      windowBefore ??= chrome.runtime.sendMessage({ type: 'window', state: 'fullscreen' }).catch(() => undefined);
+    } else if (!document.fullscreenElement) restoreWindow();
+  };
+  const restoreWindow = () => {
+    const before = windowBefore;
+    windowBefore = undefined;
+    void before?.then(state => { if (state && state !== 'fullscreen') return chrome.runtime.sendMessage({ type: 'window', state }); }).catch(() => {});
+  };
+  window.addEventListener('pagehide', () => { saveSession(); restoreWindow(); });
+  document.addEventListener('fullscreenchange', () => { followFullscreen(); render(); });
 
   chrome.storage.onChanged.addListener(changes => {
     for (const [key, { newValue }] of Object.entries(changes)) {
@@ -725,7 +742,7 @@
   });
   chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     if (message.type === 'clicked') {
-      const wantsAudio = !!player.session && !!planNow() && !audio.on;
+      const wantsAudio = !!player.session && !audio.on;
       // O primeiro clique liga o áudio e mostra o painel; os seguintes abrem e fecham
       if (!wantsAudio || !open) toggle();
       respond({ wantsAudio });

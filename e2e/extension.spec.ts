@@ -191,7 +191,7 @@ test('extensão: guardar várias frases seguidas pelo círculo', async ({ browse
   const quick = netflix.locator('#memorize-extensao .quick');
   await expect(quick).toBeEnabled();
   await quick.click();
-  await expect(netflix.getByRole('status')).toContainText('Frase guardada: “That was close.”');
+  await expect(netflix.getByRole('status')).toContainText('Frase guardada sem o áudio: “That was close.” Para levar a voz do personagem, clique no ícone');
 
   // A barra de espaço continua sendo o atalho de pausar da Netflix, e não outro clique no botão
   await show('We need to go.');
@@ -204,10 +204,51 @@ test('extensão: guardar várias frases seguidas pelo círculo', async ({ browse
   await expect(quick).not.toHaveClass(/saved/, { timeout: 2500 });
   await expect(netflix.getByRole('button', { name: 'Desfazer' })).toBeVisible();
   await quick.click();
-  await expect(netflix.getByRole('status')).toContainText('Frase guardada: “We need to go.”');
+  await expect(netflix.getByRole('status')).toHaveText('Frase guardada sem o áudio: “We need to go.”Desfazer');
   await quick.click();
   await expect(netflix.getByRole('status')).toContainText('Esta fala já está guardada');
   expect(await saved()).toEqual(['That was close.', 'We need to go.']);
+});
+
+test('extensão: sem desafio, a voz original também vai e toca na Leitura', async ({ browserWithExtension: context }) => {
+  test.setTimeout(90_000);
+  const app = await context.newPage();
+  await app.addInitScript(() => {
+    (window as any).heard = 0;
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { this.addEventListener('ended', () => { (window as any).heard++; }); return play.call(this); };
+  });
+  await openApp(app);
+
+  const netflix = await context.newPage();
+  await netflix.goto('https://www.netflix.com/watch/103');
+  await netflix.evaluate(() => { document.querySelector('.player-timedtext')!.innerHTML = ''; (window as any).startSound(); });
+  await netflix.mouse.move(200, 200);
+  await expect(netflix.getByRole('button', { name: /Abrir painel/ })).toBeVisible();
+  await clickToolbar(context);
+  const panel = netflix.getByRole('region', { name: 'Memorize' });
+  await expect(panel).toContainText('Ligado. As frases da legenda vão com a voz do personagem.');
+  await netflix.waitForTimeout(500);
+  await netflix.evaluate(() => (window as any).speak('That was close.', 2000));
+  const quick = netflix.locator('#memorize-extensao .quick');
+  await expect(quick).toBeEnabled();
+  await quick.click();
+  await expect(netflix.getByRole('status')).toContainText('Frase guardada com o áudio: “That was close.”');
+  await expect.poll(async () => (await readTable(app, 'sceneAudios')).length, { timeout: 30_000 }).toBe(1);
+
+  await app.bringToFront();
+  await goTo(app, 'Leitura');
+  await app.getByText('Bones', { exact: true }).first().click();
+  await app.getByText('T1 E3', { exact: true }).first().click();
+  await expect(app.getByText('Voz original')).toBeVisible();
+  await app.screenshot({ path: test.info().outputPath('leitura.png') });
+  // Toca de verdade, até o fim, nas duas abas
+  const heard = () => app.evaluate(() => (window as any).heard);
+  await app.getByTitle('Ouvir a voz original').click();
+  await expect.poll(heard).toBe(1);
+  await app.getByRole('button', { name: 'Texto + Áudio' }).first().click();
+  await app.locator('[data-line-index="0"]').click();
+  await expect.poll(heard).toBe(2);
 });
 
 test('extensão: a frase vai com a voz original até o cartão', async ({ browserWithExtension: context }) => {
@@ -240,7 +281,7 @@ test('extensão: a frase vai com a voz original até o cartão', async ({ browse
   // Outra frase escrita à mão não leva o áudio da fala que estava na tela
   await panel.getByLabel('Frase', { exact: true }).fill('We will find it.');
   await panel.getByRole('button', { name: 'Guardar frase' }).click();
-  await expect(netflix.getByRole('status')).toContainText('Frase guardada: “We will find it.”');
+  await expect(netflix.getByRole('status')).toContainText('Frase guardada sem o áudio: “We will find it.”');
 
   await expect.poll(async () => (await readTable(app, 'sceneAudios')).length, { timeout: 30_000 }).toBe(1);
   const clip = await app.evaluate(() => new Promise<{ seconds: number; loudTenths: number }>((resolve, reject) => {

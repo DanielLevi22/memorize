@@ -1,5 +1,6 @@
 import { db, deletionKey, miningDb } from '../db/db';
 import { decryptBlob, encryptBlob } from './crypto';
+import type { TextLine } from '../types';
 import type { MediaStore, MediaSyncOptions } from './mediaSync';
 
 /**
@@ -44,6 +45,13 @@ export async function saveSceneAudios(audios: ExtensionAudio[]) {
 export async function getSceneAudio(noteId: string | undefined): Promise<Blob | undefined> {
   if (!noteId?.startsWith(NOTE_PREFIX)) return undefined;
   return (await db.sceneAudios.get(noteId.slice(NOTE_PREFIX.length)))?.audio;
+}
+
+/** Áudios originais das frases de um texto da Leitura, pelo texto da frase. A linha tem o mesmo id da frase guardada. */
+export async function getLineAudios(lines: TextLine[]): Promise<Map<string, Blob>> {
+  const saved = lines.filter(l => l.id);
+  const audios = await db.sceneAudios.bulkGet(saved.map(l => l.id!));
+  return new Map(saved.flatMap((line, i) => audios[i] ? [[line.original, audios[i].audio] as const] : []));
 }
 
 const FILE_PREFIX = 'memorize_scene_';

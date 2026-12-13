@@ -1,6 +1,6 @@
 import type React from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, Play, Check, Copy, Edit, Trash2 } from 'lucide-react';
+import { Sparkles, Play, Check, Copy, Edit, Trash2, Volume2 } from 'lucide-react';
 import type { TextLine } from '../../types';
 
 interface LineRowProps {
@@ -18,6 +18,8 @@ interface LineRowProps {
   setExpandedTips: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
   expandedTips: Record<number, boolean>;
   speakText: (text: string) => void;
+  /** A frase tem a voz original da cena. */
+  hasOriginalAudio: boolean;
   handleCopyLine: (text: string, idx: number) => void;
   copiedLineIdx: number | null;
   handleStartEditLine: (idx: number) => void;
@@ -41,6 +43,7 @@ export const LineRow: React.FC<LineRowProps> = ({
   setExpandedTips,
   expandedTips,
   speakText,
+  hasOriginalAudio,
   handleCopyLine,
   copiedLineIdx,
   handleStartEditLine,
@@ -90,6 +93,9 @@ export const LineRow: React.FC<LineRowProps> = ({
         </p>
         <p className="text-xs text-muted-foreground leading-relaxed flex items-center gap-1.5 flex-wrap">
           <span>{line.translated}</span>
+          {hasOriginalAudio && (
+            <span className="inline-flex items-center gap-1 font-semibold text-primary"><Volume2 size={12} aria-hidden="true" /> Voz original</span>
+          )}
           {line.context && line.context.trim() && (
             <button
               onClick={(e) => {
@@ -117,7 +123,7 @@ export const LineRow: React.FC<LineRowProps> = ({
         <button
           onClick={(e) => { e.stopPropagation(); speakText(line.original); }}
           className="p-2 rounded-xl hover:bg-primary/10 text-primary transition-colors cursor-pointer border border-border bg-card shadow-sm"
-          title="Ouvir frase"
+          title={hasOriginalAudio ? 'Ouvir a voz original' : 'Ouvir frase'}
         >
           <Play size={13} />
         </button>

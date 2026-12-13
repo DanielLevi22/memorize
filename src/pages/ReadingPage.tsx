@@ -11,6 +11,7 @@ import { KeyboardShortcutCheatsheet } from '../components/KeyboardShortcutCheats
 import { FloatingSelectionLookup } from '../components/FloatingSelectionLookup';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { ShadowingDialog } from '../components/ShadowingDialog';
+import { getLineAudios } from '../utils/sceneAudio';
 import { speakSentence } from '../utils/shadowing';
 import { createImportJob, getRunningImportId, runImportInBackground } from '../utils/readingImport';
 import { extractTextFromPdf, segmentTextManually, translateWithMyMemory } from '../utils/readingProcessor';
@@ -620,11 +621,45 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     setSelectedWordIndices(new Set());
   }, [activeLineIdx]);
 
+  // Frases guardadas pela extensão podem ter a voz do personagem
+  const lineAudios = useLiveQuery(() => getLineAudios(selectedText?.lines ?? []), [selectedText]);
+  const originalRef = useRef<HTMLAudioElement | null>(null);
+  const originalTextRef = useRef('');
+
+  const silence = () => {
+    window.speechSynthesis?.cancel();
+    const audio = originalRef.current;
+    originalRef.current = null;
+    if (!audio) return;
+    audio.onended = audio.onerror = null;
+    audio.pause();
+    URL.revokeObjectURL(audio.src);
+  };
+
+  /** Toca a voz original da frase, se houver. Se o aparelho não conseguir tocar, `onFail` usa a voz sintética. */
+  const playOriginal = (text: string, onEnd: () => void, onFail: () => void): boolean => {
+    const blob = lineAudios?.get(text);
+    if (!blob) return false;
+    const audio = new Audio(URL.createObjectURL(blob));
+    originalRef.current = audio;
+    originalTextRef.current = text;
+    const finish = (next: () => void) => {
+      if (originalRef.current !== audio) return;
+      silence();
+      next();
+    };
+    audio.playbackRate = playbackSpeed;
+    audio.onended = () => finish(onEnd);
+    audio.onerror = () => finish(onFail);
+    audio.play().catch((err: DOMException) => { if (err.name !== 'AbortError') finish(onFail); });
+    return true;
+  };
+
   // Stop TTS and clear timer on unmount or view/lesson change
   useEffect(() => {
     return () => {
       isPlayingRef.current = false;
-      window.speechSynthesis?.cancel();
+      silence();
       clearTimeout(timerRef.current);
       if (recognitionRef.current) {
         try { recognitionRef.current.abort(); } catch (e) {}
@@ -645,8 +680,9 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     };
   }, [selectedTextId, activeReaderTab]);
 
-  const speakText = (text: string) => {
-    window.speechSynthesis?.cancel();
+  const speakText = (text: string, synthetic = false) => {
+    silence();
+    if (!synthetic && playOriginal(text, () => {}, () => speakText(text, true))) return;
     const utt = new SpeechSynthesisUtterance(text);
     utt.lang = 'en-US';
     utt.rate = playbackSpeed * ttsRate;
@@ -911,8 +947,8 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
     playNext(wordOffset);
   };
 
-  const startFromSentence = (index: number) => {
-    window.speechSynthesis?.cancel();
+  const startFromSentence = (index: number, synthetic = false) => {
+    silence();
     clearTimeout(timerRef.current);
     if (!selectedText || linesWithRanges.length === 0 || index >= linesWithRanges.length) return;
 
@@ -933,6 +969,21 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
         start: startCharOffset + match.index,
         end: startCharOffset + match.index + match[0].length
       });
+    }
+
+    const goOn = () => {
+      if (!isPlayingRef.current) return;
+      if (activeReaderTab !== 'lineByLine' && index + 1 < linesWithRanges.length) startFromSentence(index + 1);
+      else stopPlayback();
+    };
+
+    if (!synthetic && playOriginal(sentenceText, goOn, () => startFromSentence(index, true))) {
+      // A gravação não informa a palavra de cada instante: o destaque fica na frase
+      setActiveCharIndex(-1);
+      setActiveLineIdx(index);
+      setIsPlaying(true);
+      isPlayingRef.current = true;
+      return;
     }
 
     const utt = new SpeechSynthesisUtterance(sentenceText);
@@ -983,20 +1034,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
       }, 350);
     };
 
-    utt.onend = () => {
-      if (isPlayingRef.current) {
-        if (activeReaderTab === 'lineByLine') {
-          stopPlayback();
-        } else {
-          const nextIndex = index + 1;
-          if (nextIndex < linesWithRanges.length) {
-            startFromSentence(nextIndex);
-          } else {
-            stopPlayback();
-          }
-        }
-      }
-    };
+    utt.onend = goOn;
 
     utt.onerror = () => {
       stopPlayback();
@@ -1027,10 +1065,16 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
       return;
     }
     if (isPlaying) {
-      window.speechSynthesis?.pause();
+      // Pausar a voz sintética sem nada na fila prenderia a próxima frase
+      if (originalRef.current) originalRef.current.pause();
+      else window.speechSynthesis?.pause();
       clearTimeout(timerRef.current);
       isPlayingRef.current = false;
       setIsPlaying(false);
+    } else if (originalRef.current?.paused && linesWithRanges[activeLineIdx]?.line.original === originalTextRef.current) {
+      isPlayingRef.current = true;
+      setIsPlaying(true);
+      void originalRef.current.play();
     } else if (window.speechSynthesis?.paused) {
       isPlayingRef.current = true;
       setIsPlaying(true);
@@ -1059,7 +1103,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
       return;
     }
     if (isWritingMode) {
-      window.speechSynthesis?.cancel();
+      silence();
       clearTimeout(timerRef.current);
       setIsPlaying(false);
       setWritingInput('');
@@ -1068,7 +1112,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
       return;
     }
     isPlayingRef.current = false;
-    window.speechSynthesis?.cancel();
+    silence();
     clearTimeout(timerRef.current);
     setActiveCharIndex(-1);
     setIsPlaying(false);
@@ -1995,6 +2039,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
                       setExpandedTips={setExpandedTips}
                       expandedTips={expandedTips}
                       speakText={speakText}
+                      hasOriginalAudio={!!lineAudios?.has(line.original)}
                       handleCopyLine={handleCopyLine}
                       copiedLineIdx={copiedLineIdx}
                       handleStartEditLine={handleStartEditLine}

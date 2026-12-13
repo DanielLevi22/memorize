@@ -26,7 +26,18 @@ async function startAudio(tabId) {
   await chrome.tabs.sendMessage(tabId, { type: 'audio', on: result.on, failed: !result.on });
 }
 
-chrome.runtime.onMessage.addListener(({ type, text, tabId }, { tab }) => {
+/** Muda a janela e devolve como ela estava antes. */
+async function setWindow(windowId, state) {
+  const before = (await chrome.windows.get(windowId)).state;
+  if (before !== state) await chrome.windows.update(windowId, { state });
+  return before;
+}
+
+chrome.runtime.onMessage.addListener(({ type, text, tabId, state }, { tab }, respond) => {
+  if (type === 'window' && tab) {
+    setWindow(tab.windowId, state).then(respond, () => respond());
+    return true;
+  }
   if (type === 'audio-ended') chrome.tabs.sendMessage(tabId, { type: 'audio', on: false }).catch(() => {});
   if (type !== 'badge' || !tab) return;
   void chrome.action.setBadgeBackgroundColor({ color: '#0a5c8f' });

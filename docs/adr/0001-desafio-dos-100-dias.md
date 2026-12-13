@@ -154,7 +154,7 @@ Nada aqui depende de API paga ou de servidor próprio. Os dados ficam no aparelh
 
 ## Áudio original da frase
 
-Ao guardar uma frase, a extensão grava também o áudio original, para o cartão ter a voz do personagem. O texto continua visível: o cartão não vira exercício de escuta. Regras:
+Ao guardar uma frase, a extensão grava também o áudio original, para o cartão e a Leitura terem a voz do personagem. O texto continua visível: o cartão não vira exercício de escuta. Regras:
 
 - só áudio e só alguns segundos, quando o usuário guardar a frase ou ligar as frases separadas. Nesse caso, os trechos das candidatas ficam no navegador até a escolha, no máximo 7 dias, e os recusados são apagados;
 - fica no aparelho e no Drive do próprio usuário, criptografado;
