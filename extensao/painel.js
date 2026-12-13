@@ -718,8 +718,20 @@
     host.addEventListener(type, e => e.stopPropagation());
   }
   window.addEventListener('mousemove', () => { lastMove = Date.now(); }, { passive: true, capture: true });
-  window.addEventListener('pagehide', saveSession);
-  document.addEventListener('fullscreenchange', render);
+  // Com o som da aba captado, o Chrome prende a tela cheia dentro da janela. A janela acompanha o vídeo
+  let windowBefore; // pedido em andamento ou concluído: como a janela estava
+  const followFullscreen = () => {
+    if (document.fullscreenElement && audio.on) {
+      windowBefore ??= chrome.runtime.sendMessage({ type: 'window', state: 'fullscreen' }).catch(() => undefined);
+    } else if (!document.fullscreenElement) restoreWindow();
+  };
+  const restoreWindow = () => {
+    const before = windowBefore;
+    windowBefore = undefined;
+    void before?.then(state => { if (state && state !== 'fullscreen') return chrome.runtime.sendMessage({ type: 'window', state }); }).catch(() => {});
+  };
+  window.addEventListener('pagehide', () => { saveSession(); restoreWindow(); });
+  document.addEventListener('fullscreenchange', () => { followFullscreen(); render(); });
 
   chrome.storage.onChanged.addListener(changes => {
     for (const [key, { newValue }] of Object.entries(changes)) {

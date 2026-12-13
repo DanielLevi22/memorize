@@ -30,6 +30,8 @@ Com um episódio aberto, clique no ícone do Memorize na barra do navegador. O C
 
 A partir daí, cada frase guardada da legenda leva a voz do personagem, e o cartão e a Leitura a tocam no lugar da voz sintética. Frase escrita à mão, ou cuja fala começou antes de ligar, fica com a voz sintética.
 
+Com o áudio ligado, o Chrome prende a tela cheia dentro da janela. Por isso a extensão coloca a janela em tela cheia junto com o vídeo e a devolve ao sair.
+
 O som fica só na memória, no máximo o último minuto, e o que não vira frase é descartado.
 
 ## Como funciona
