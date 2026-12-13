@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from './ui/button';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 import { Volume2, Eye, Sparkles } from 'lucide-react';
+import { getSceneAudio } from '../utils/sceneAudio';
 import { getTagColors } from '../utils/tagColors';
 
 const stripHtmlTags = (str: string) => {
@@ -73,9 +74,10 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
     setShowTip(false);
 
     let url: string | null = null;
-    if (card && card.audio && isOpen) {
+    let left = false;
+    const loadAudio = (blob: Blob) => {
       try {
-        url = URL.createObjectURL(card.audio);
+        url = URL.createObjectURL(blob);
         setAudioUrl(url);
 
         // Auto-play do áudio ao abrir a pré-visualização
@@ -93,11 +95,16 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
       } catch (err) {
         console.error("Erro ao carregar áudio de pré-visualização:", err);
       }
-    } else {
-      setAudioUrl(null);
+    };
+
+    setAudioUrl(null);
+    if (card && isOpen) {
+      if (card.audio) loadAudio(card.audio);
+      else void getSceneAudio(card.noteId).then(sceneAudio => { if (sceneAudio && !left) loadAudio(sceneAudio); }).catch(() => {});
     }
 
     return () => {
+      left = true;
       if (url) {
         URL.revokeObjectURL(url);
       }
@@ -113,8 +120,7 @@ export const CardPreviewModal: React.FC<CardPreviewModalProps> = ({
   const handlePlayAudio = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     
-    if (card.audio) {
-      if (!audioUrl) return;
+    if (audioUrl) {
       try {
         if (isPlaying && activeAudioRef.current) {
           activeAudioRef.current.pause();

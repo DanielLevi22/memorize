@@ -1,6 +1,6 @@
 import { toLocalDateStr, todayLocalStr } from '../utils/localDate';
 import Dexie, { type Table } from 'dexie';
-import type { Deletion, ReadingImportJob, Deck, Card, Note, Revision, DeckPreset, TextResource, ReadingSession, ReadingCollection, ChatMessage, AudioTrack, Playlist, CefrExam, CefrExamAttempt, MiningItem, MinedSentence, Challenge, WatchSession, ReviewDay, PracticeLog } from '../types';
+import type { Deletion, ReadingImportJob, Deck, Card, Note, Revision, DeckPreset, TextResource, ReadingSession, ReadingCollection, ChatMessage, AudioTrack, Playlist, CefrExam, CefrExamAttempt, MiningItem, MinedSentence, Challenge, WatchSession, ReviewDay, PracticeLog, SceneAudio } from '../types';
 
 /** Tabelas que entram na sincronização e no backup. */
 export const SYNCED_TABLES = [
@@ -40,6 +40,8 @@ class MemorizeDatabase extends Dexie {
   watchSessions!: Table<WatchSession>;
   reviewDays!: Table<ReviewDay>;
   practiceLogs!: Table<PracticeLog>;
+  /** Fora de SYNCED_TABLES: vai para a nuvem em arquivos separados (`utils/sceneAudio.ts`). */
+  sceneAudios!: Table<SceneAudio>;
 
   deletions!: Table<Deletion>;
   importJobs!: Table<ReadingImportJob>;
@@ -379,6 +381,11 @@ class MemorizeDatabase extends Dexie {
     // v18: práticas que contam para as metas do desafio
     this.version(18).stores({
       practiceLogs: 'id, timestamp'
+    });
+
+    // v19: áudio original das frases guardadas pela extensão
+    this.version(19).stores({
+      sceneAudios: 'id'
     });
 
     for (const name of SYNCED_TABLES) {

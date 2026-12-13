@@ -5,6 +5,7 @@ import {
   collectPhrases, dateStart, mergeSegments, phraseKey, rulesOn, watchMinutesByDay, computeProgress, type CapturedPhrase
 } from './challenge';
 import { getActiveChallenge, organizePhrases, savePhrase } from './challengePhrases';
+import { saveSceneAudios, type ExtensionAudio } from './sceneAudio';
 import { toLocalDateStr } from './localDate';
 import { isValidMedia } from './watchTimer';
 
@@ -108,15 +109,20 @@ export function startExtensionBridge(): () => void {
     if (source !== window || origin !== location.origin || data?.from !== 'memorize-extension' || data.type !== 'inbox') return;
     // Só quem tem a extensão paga o custo de acompanhar o banco
     subscription ??= liveQuery(readPlan).subscribe(plan => post({ type: 'plan', plan }), err => console.error('Extensão: metas não enviadas.', err));
-    const { sessions = [], phrases = [] } = data;
-    if (sessions.length === 0 && phrases.length === 0) return;
+    const { sessions = [], phrases = [], audios = [] } = data;
+    if (sessions.length === 0 && phrases.length === 0 && audios.length === 0) return;
     try {
       // Com duas abas abertas, as duas recebem; uma espera a outra para a frase não entrar duas vezes
-      const { newPhrases } = await navigator.locks.request('memorize-extension', () => receiveFromExtension(sessions, phrases));
+      const { newPhrases } = await navigator.locks.request('memorize-extension', async () => {
+        const received = await receiveFromExtension(sessions, phrases);
+        await saveSceneAudios(audios);
+        return received;
+      });
       post({
         type: 'ack',
         sessions: sessions.map(({ id, updatedAt }: WatchSession) => ({ id, updatedAt })),
-        phrases: phrases.map(({ id }: ExtensionPhrase) => id)
+        phrases: phrases.map(({ id }: ExtensionPhrase) => id),
+        audios: audios.map(({ id }: ExtensionAudio) => id)
       });
       if (newPhrases > 0) void organizePhrases();
     } catch (err) {

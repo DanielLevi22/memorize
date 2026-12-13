@@ -110,7 +110,7 @@ O limite diário de cartões novos não muda. Se os cartões acumularem, o app a
 - O sinal aparece uma vez por episódio para cada expressão e pode ser desligado.
 - O reencontro fica anotado, mas não é revisão: não muda a data do cartão nem conta na meta de frases.
 
-**Rever a cena.** O cartão tem um botão que abre o episódio no streaming, um pouco antes da fala. Nenhum áudio é guardado. Se faltar o endereço ou o minuto, como nas frases anotadas pela TV, o botão abre o texto do episódio na Leitura.
+**Rever a cena.** O cartão tem um botão que abre o episódio no streaming, um pouco antes da fala. Se faltar o endereço ou o minuto, como nas frases anotadas pela TV, o botão abre o texto do episódio na Leitura.
 
 ### 8. Qualquer função do app pode virar meta
 
@@ -150,16 +150,20 @@ Nada aqui depende de API paga ou de servidor próprio. Os dados ficam no aparelh
 - **Importar o histórico da Netflix.** Exige exportar e importar à mão, e não serve para contar minutos no mesmo dia.
 - **Só registro manual.** É o mais simples, mas depende de lembrar todo dia. Continua existindo como reserva.
 
-## Possibilidade futura: gravar o áudio da cena
+## Áudio original da frase
 
-Ao guardar uma frase, a extensão poderia gravar também o áudio original, para o cartão ter a voz do personagem. Fica registrado, mas não faz parte das primeiras versões. Se for feito, segue estas regras:
+Ao guardar uma frase, a extensão grava também o áudio original, para o cartão ter a voz do personagem. O texto continua visível: o cartão não vira exercício de escuta. Regras:
 
 - só áudio, só alguns segundos e só quando o usuário guardar a frase;
 - fica no aparelho e no Drive do próprio usuário, criptografado;
 - não acompanha baralhos exportados ou compartilhados;
 - capta apenas o som que a aba está tocando, sem contornar a proteção do vídeo.
 
-O uso é pessoal e para estudo, sem venda. Ainda assim, os termos do streaming podem proibir a cópia, e esse risco recai sobre a conta do usuário. Também é preciso medir o peso na sincronização: 1000 frases de 5 segundos ocupariam cerca de 20 a 40 MB.
+O uso é pessoal e para estudo, sem venda. Ainda assim, os termos do streaming podem proibir a cópia, e esse risco recai sobre a conta do usuário. No teste, uma fala de 2 segundos ocupou cerca de 33 KB. Nessa proporção, 1000 frases de 5 segundos passam de 60 MB, por isso cada áudio sobe e desce uma única vez, em um arquivo próprio, e fica fora do backup em arquivo.
+
+O Chrome só permite ouvir a aba depois de um clique no ícone da extensão. Sem esse clique, a frase é guardada do mesmo jeito, com a voz sintética.
+
+Testado com uma página simulada. Falta conferir em um episódio real.
 
 ## Consequências
 
