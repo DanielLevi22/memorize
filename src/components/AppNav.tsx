@@ -1,12 +1,13 @@
 import {
   BookOpen, Bot, ClipboardList, GraduationCap, Headphones, Info, Layers, LayoutDashboard, ListChecks,
-  MessageSquare, Mic, Search, Settings, TrendingUp, User, type LucideIcon
+  MessageSquare, Mic, Search, Settings, Target, TrendingUp, User, type LucideIcon
 } from 'lucide-react';
 import type { AppTab } from '../types';
 import { Button } from './ui/button';
 
 const NAV_ITEMS: { tab: AppTab; label: string; icon: LucideIcon }[] = [
   { tab: 'today', label: 'Plano de Hoje', icon: ListChecks },
+  { tab: 'goals', label: 'Objetivos', icon: Target },
   { tab: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { tab: 'exams', label: 'Exames & Diagnóstico', icon: ClipboardList },
   { tab: 'reading', label: 'Leitura', icon: BookOpen },

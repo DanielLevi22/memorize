@@ -15,6 +15,7 @@ import { findBackupFile, downloadBackupFile, createBackupFile, updateBackupFile,
 import { exportMiningDatabase, mergeMiningSync } from '../utils/sync';
 import { translateWithMyMemory } from '../utils/readingProcessor';
 import { appendLines, resolveCollection, type ReadingDestination } from '../utils/readingExport';
+import { addPhraseCards, getActiveChallenge } from '../utils/challengePhrases';
 import { ExportToReadingModal } from '../components/ExportToReadingModal';
 import { Checkbox } from '../components/ui/checkbox';
 import { useAI } from '../services/ai/AIContext';
@@ -785,7 +786,8 @@ export function MiningInboxPage({
             }
 
             return {
-              id: crypto.randomUUID(),
+              // Mesmo id do histórico, para o texto e a frase do desafio continuarem ligados
+              id: item.id,
               original: finalOriginalText.trim(),
               translated: finalTranslation.trim(),
               highlights: [],
@@ -838,20 +840,31 @@ export function MiningInboxPage({
               const textVal = editing.originalText !== undefined ? editing.originalText : item.originalText;
               const transVal = editing.translation !== undefined ? editing.translation : item.translation;
 
-              await db.minedSentences.add({
-                id: crypto.randomUUID(),
+              await db.minedSentences.put({
+                id: item.id,
                 originalText: textVal,
                 translation: transVal,
                 category: item.category,
                 theme: item.theme,
                 source: item.source,
-                timestamp: Date.now()
+                timestamp: Date.now(),
+                capturedAt: item.createdAt,
+                updatedAt: Date.now()
               }).catch(err => console.warn('Failed to log mined sentence:', err));
             }
 
             await miningDb.miningItems.delete(item.id);
             await miningDb.miningDeletions.put({ id: item.id, deletedAt: Date.now() });
           }));
+
+          // No desafio, toda frase minerada também vira cartão
+          const challenge = await getActiveChallenge();
+          if (challenge?.deckId) {
+            const created = await addPhraseCards(challenge.deckId, textLines
+              .filter(l => l.translated)
+              .map(l => ({ id: l.id!, original: l.original, translated: l.translated, context: destination.title, tags: [destination.theme || ''] })));
+            if (created > 0) toast.success(`${created} ${created === 1 ? 'cartão criado' : 'cartões criados'} no baralho do desafio.`);
+          }
 
           // Reset states
           setSelectedItemIds({});
