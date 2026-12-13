@@ -1,5 +1,6 @@
-import type { Challenge } from '../types';
+import type { Challenge, ChallengeAlerts } from '../types';
 import { dateStart } from './challenge';
+import { DEFAULT_ALERTS } from './challengeInsights';
 import { todayLocalStr } from './localDate';
 
 /** O que o usuário preenche ao criar um desafio. */
@@ -18,6 +19,8 @@ export interface ChallengeDraft {
   deckId: string;
   trackReviews: boolean;
   minimumDayMinutes: number;
+  alerts: ChallengeAlerts;
+  milestones?: string[];
   startedBefore: boolean;
   initial: { days: number; hours: number; phrases: number };
 }
@@ -28,7 +31,7 @@ export const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const draft = (over: Partial<ChallengeDraft>): ChallengeDraft => ({
   name: 'Desafio dos 100 dias', startDate: todayLocalStr(), days: 100, minMinutes: 60, totalHours: 100,
   weekdays: [0, 1, 2, 3, 4, 5, 6], consecutive: false, minePhrases: true, totalPhrases: 1000, phrasesPerDay: 10,
-  deckId: '', trackReviews: true, minimumDayMinutes: 10, startedBefore: false, initial: { days: 0, hours: 0, phrases: 0 }, ...over
+  deckId: '', trackReviews: true, minimumDayMinutes: 10, alerts: DEFAULT_ALERTS, milestones: ['', '', '', ''], startedBefore: false, initial: { days: 0, hours: 0, phrases: 0 }, ...over
 });
 
 export const CHALLENGE_MODELS: { title: string; text: string; action: string; make: () => ChallengeDraft }[] = [
@@ -50,7 +53,7 @@ export const CHALLENGE_MODELS: { title: string; text: string; action: string; ma
     title: 'Do zero',
     text: 'Você escolhe as metas, o tempo e as regras.',
     action: 'Criar do zero',
-    make: () => draft({ name: '', minePhrases: false, trackReviews: false, minimumDayMinutes: 0 })
+    make: () => draft({ name: '', minePhrases: false, trackReviews: false, minimumDayMinutes: 0, milestones: undefined })
   }
 ];
 
@@ -90,6 +93,8 @@ export function draftToChallenge(d: ChallengeDraft, deckId: string | undefined, 
     deckId: d.minePhrases ? deckId : undefined,
     initial: d.startedBefore ? { ...d.initial, phrases: d.minePhrases ? d.initial.phrases : 0 } : undefined,
     pauses: [],
+    alerts: d.alerts,
+    milestones: d.milestones,
     createdAt: now,
     updatedAt: now
   };

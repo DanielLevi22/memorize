@@ -15,7 +15,7 @@ Hoje o Memorize mostra o que estudar no dia, mas não acompanha um objetivo long
 
 Boa parte disso acontece fora do app, na Netflix do computador e na TV, e a Netflix não oferece uma API pública para consultar o que foi assistido. Ao mesmo tempo, o que acontece dentro do app só é registrado em parte.
 
-A etapa 1 da ordem sugerida está implementada na aba Objetivos, junto com o dia mínimo, que faz parte do cálculo da sequência. Os sete fluxos, com todas as telas e variações, estão no [mockup](https://claude.ai/artifact/5VGzQ76qqdtke8cmop5yU5) (privado).
+As etapas 1 e 2 da ordem sugerida estão implementadas na aba Objetivos. Os sete fluxos, com todas as telas e variações, estão no [mockup](https://claude.ai/artifact/5VGzQ76qqdtke8cmop5yU5) (privado).
 
 ## Termos
 

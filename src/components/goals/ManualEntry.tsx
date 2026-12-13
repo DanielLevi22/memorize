@@ -13,14 +13,16 @@ interface ManualEntryProps {
   /** Primeiro dia do desafio; antes dele nada conta. */
   startDate: string;
   today: string;
+  /** Abre com "Ontem" já escolhido. */
+  forYesterday: boolean;
   onBack: () => void;
   onSave: (session: WatchSession) => Promise<void>;
 }
 
 /** Registro do que foi assistido sem o cronômetro. */
-export function ManualEntry({ sessions, startDate, today, onBack, onSave }: ManualEntryProps) {
+export function ManualEntry({ sessions, startDate, today, forYesterday, onBack, onSave }: ManualEntryProps) {
   const [media, setMedia] = useState<MediaRef>({ title: '', kind: 'series', season: 1, episode: 1 });
-  const [when, setWhen] = useState<When>('today');
+  const [when, setWhen] = useState<When>(forYesterday ? 'yesterday' : 'today');
   const [otherDate, setOtherDate] = useState(today);
   const [place, setPlace] = useState<WatchSession['place']>('tv');
   const [minutes, setMinutes] = useState(45);

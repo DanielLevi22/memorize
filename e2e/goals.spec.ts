@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goTo, openApp, readTable } from './helpers';
+import { goTo, openApp, readTable, writeRow } from './helpers';
 
 const main = (page: Page) => page.locator('main');
 const button = (page: Page, name: string | RegExp) => main(page).getByRole('button', { name });
@@ -130,4 +130,48 @@ test('objetivos: ao cumprir todas as metas, mostra a conclusão', async ({ page 
   await page.getByLabel('Quanto tempo').fill('60');
   await button(page, 'Salvar').click();
   await expect(page.getByRole('heading', { name: 'Você concluiu: Um dia só' })).toBeVisible();
+});
+
+test('objetivos: avisos, dia em branco, resumo da semana e marco', async ({ page }) => {
+  // Quarta-feira; a semana anterior vai de 29/11 a 5/12
+  await page.clock.install({ time: new Date('2026-12-09T12:00:00-03:00') });
+  await openApp(page);
+  await createChallenge(page, 'Desafio do mar', async () => {
+    await page.getByLabel('Começa em').fill('2026-12-01');
+    await page.getByLabel('Quantos dias').fill('20');
+    await page.getByLabel('Dia 5').fill('Jantar fora');
+  });
+  await expect(main(page)).toContainText('Recompensa: Jantar fora');
+  for (const day of ['01', '02', '05', '07']) {
+    const at = new Date(`2026-12-${day}T20:00:00-03:00`).getTime();
+    await writeRow(page, 'watchSessions', {
+      id: day, title: 'Show', kind: 'movie', place: 'tv', source: 'manual', date: `2026-12-${day}`, minutes: 60, createdAt: at, updatedAt: at
+    });
+  }
+  await page.reload();
+  await goTo(page, 'Objetivos');
+
+  await button(page, /pontos pedem sua atenção/).click();
+  await expect(main(page)).toContainText('As frases estão atrás do ritmo');
+  await expect(main(page)).toContainText('O app não altera nada sozinho');
+  await button(page, 'Voltar').click();
+
+  await button(page, /O resumo da sua semana está pronto/).click();
+  await expect(main(page)).toContainText('3 de 5 dias contaram');
+  await button(page, 'Voltar ao desafio').click();
+  await expect(button(page, /O resumo da sua semana está pronto/)).toHaveCount(0);
+
+  await expect(main(page)).toContainText('Ontem ficou em branco');
+  await button(page, 'Assisti, mas não registrei').click();
+  await page.getByLabel('Ou escreva outro título').fill('Show');
+  await button(page, 'Filme').last().click();
+  await page.getByLabel('Quanto tempo').fill('60');
+  await button(page, 'Salvar').click();
+
+  await expect(main(page)).toContainText('Um quarto do caminho');
+  await expect(main(page)).toContainText('Jantar fora');
+  await button(page, 'Continuar').click();
+  await page.reload();
+  await goTo(page, 'Objetivos');
+  await expect(main(page)).toContainText('10 é o próximo marco');
 });

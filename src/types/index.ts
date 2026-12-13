@@ -415,6 +415,14 @@ export interface ChallengeRules {
   phrasesPerDay: number;
 }
 
+export interface ChallengeAlerts {
+  /** Avisa quando os cartões pendentes passam deste número; 0 desliga. */
+  reviewsOver: number;
+  /** Avisa quando dias, horas ou frases ficam abaixo do planejado. */
+  pace: boolean;
+  weekly: boolean;
+}
+
 /** Desafio com metas. O progresso nunca é guardado aqui: sai sempre dos registros. */
 export interface Challenge {
   id: string;
@@ -438,6 +446,10 @@ export interface Challenge {
   /** O que já tinha sido feito antes de criar o desafio no app. */
   initial?: { days: number; hours: number; phrases: number };
   pauses: { from: number; to?: number }[];
+  /** Ausente nos desafios criados antes dos avisos: valem os padrões. */
+  alerts?: ChallengeAlerts;
+  /** Recompensas em 25%, 50%, 75% e 100% dos dias. Ausente = sem marcos. */
+  milestones?: string[];
   endedAt?: number;
   createdAt: number;
   updatedAt: number;

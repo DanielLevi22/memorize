@@ -2,8 +2,10 @@ import { useState } from 'react';
 import type { Deck } from '../../types';
 import { computeProgress, formatDate, formatMinutes } from '../../utils/challenge';
 import { CHALLENGE_MODELS, draftToChallenge, findDraftProblem, WEEKDAYS, type ChallengeDraft } from '../../utils/challengeDraft';
+import { milestonesOf } from '../../utils/challengeInsights';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { AlertFields } from './AlertFields';
 import { BIG, CheckField, NumberField, SEA, SEA_BUTTON, Section, Toggle, ViewHeader } from './parts';
 
 export function ChallengeModels({ onPick }: { onPick: (draft: ChallengeDraft) => void }) {
@@ -55,6 +57,14 @@ function ChallengeReview({ draft: d, decks, onBack, onStart }: ChallengeFormProp
   }
   if (d.trackReviews) rows.push(['Revisões', 'Em dia']);
   if (d.minimumDayMinutes > 0) rows.push(['Dia mínimo', formatMinutes(d.minimumDayMinutes)]);
+  const alerts = [
+    d.trackReviews && d.alerts.reviewsOver > 0 && `Revisões acima de ${d.alerts.reviewsOver}`,
+    d.alerts.pace && 'Atraso no ritmo',
+    d.alerts.weekly && 'Resumo de domingo'
+  ].filter(Boolean);
+  if (alerts.length > 0) rows.push(['Avisos', alerts.join(', ')]);
+  const rewards = milestonesOf(draftToChallenge(d, undefined, now)).filter(m => m.reward);
+  if (rewards.length > 0) rows.push(['Recompensas', rewards.map(m => `Dia ${m.day}: ${m.reward}`).join(', ')]);
   if (d.startedBefore) {
     const { days, hours, phrases } = d.initial;
     rows.push(['Já feito antes', [`${days} dias`, `${hours}h`, ...(d.minePhrases ? [`${phrases} frases`] : [])].join(', ')]);
@@ -205,6 +215,15 @@ function ChallengeFields({ draft: d, decks, onChange, onBack, onCheck }: Challen
           onChange={trackReviews => set({ trackReviews })}
         />
       </Section>
+
+      <AlertFields
+        alerts={d.alerts}
+        onAlerts={alerts => set({ alerts })}
+        milestones={d.milestones}
+        onMilestones={milestones => set({ milestones })}
+        days={d.days}
+        trackReviews={d.trackReviews}
+      />
 
       <Section title="Começou antes?">
         <CheckField label="Já fiz uma parte deste desafio" checked={d.startedBefore} onChange={startedBefore => set({ startedBefore })} />

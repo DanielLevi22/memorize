@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import type { Challenge } from '../../types';
 import { formatDate, formatMinutes, latestRules, withNewRules, type ChallengeProgress } from '../../utils/challenge';
+import { alertsOf } from '../../utils/challengeInsights';
 import { toLocalDateStr } from '../../utils/localDate';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
+import { AlertFields } from './AlertFields';
 import { BIG, NumberField, SEA_BUTTON, Section, ViewHeader } from './parts';
 
 interface EditChallengeProps {
@@ -26,6 +28,8 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
   const [minimumDay, setMinimumDay] = useState(latest.minimumDayMinutes);
   const [perDay, setPerDay] = useState(latest.phrasesPerDay);
   const [phrases, setPhrases] = useState(challenge.totalPhrases);
+  const [alerts, setAlerts] = useState(alertsOf(challenge));
+  const [milestones, setMilestones] = useState(challenge.milestones);
   const [confirming, setConfirming] = useState<Action | null>(null);
 
   const hasPhrases = challenge.totalPhrases > 0;
@@ -115,6 +119,16 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
           <Button variant="outline" className={BIG} onClick={onBack}>Cancelar</Button>
         </div>
       </Section>
+
+      <AlertFields
+        alerts={alerts}
+        onAlerts={setAlerts}
+        milestones={milestones}
+        onMilestones={setMilestones}
+        days={days}
+        trackReviews={challenge.trackReviews}
+      />
+      <Button variant="outline" className={`${BIG} self-start`} onClick={() => void onSave({ alerts, milestones })}>Salvar avisos e marcos</Button>
 
       <Section title="Vai viajar ou ficou doente?">
         <p className="text-sm text-muted-foreground">
