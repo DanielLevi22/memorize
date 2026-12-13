@@ -63,7 +63,7 @@ describe('tempo assistido', () => {
     expect(p.complete).toBe(false);
   });
 
-  it('o dia mínimo mantém a sequência, mas não é dia de mar', () => {
+  it('o dia mínimo mantém a sequência, mas não é um dia completo', () => {
     const p = progress(challenge(), { sessions: [manual(1, 60), manual(2, 10), manual(3, 60)] }, at(4));
     expect(p.streak).toBe(3);
     expect(p.watchDays).toBe(2);

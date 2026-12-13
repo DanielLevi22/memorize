@@ -2,21 +2,22 @@ import { useState, type ReactNode } from 'react';
 import { CheckCircle2, Trash2 } from 'lucide-react';
 import type { Challenge, WatchSession } from '../../types';
 import { formatDate, formatMinutes, mediaLabel, sessionDate, sessionMinutes, type ChallengeProgress } from '../../utils/challenge';
+import { milestonesOf, type AttentionPoint } from '../../utils/challengeInsights';
 import { toLocalDateStr } from '../../utils/localDate';
 import { PLACE_TEXT } from '../../utils/watchTimer';
 import { Button } from '../ui/button';
-import { BIG, Meter, SEA, SEA_BUTTON } from './parts';
+import { BIG, Meter, ACCENT, ACCENT_BUTTON } from './parts';
 
 const ACTION = 'h-11 rounded-xl px-4 cursor-pointer';
 
 /** Total de dias, horas e o quadro com os dias conquistados. */
-export function SeaPanel({ challenge, progress }: { challenge: Challenge; progress: ChallengeProgress }) {
+export function WatchPanel({ challenge, progress }: { challenge: Challenge; progress: ChallengeProgress }) {
   const { watchDays, watchMinutes, today } = progress;
   const partial = today.won || challenge.status !== 'active' ? 0 : Math.min(1, today.minutes / today.rules.minMinutes) * 100;
   return (
-    <section className={`rounded-2xl p-6 grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] ${SEA}`}>
+    <section className={`rounded-2xl p-6 grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] ${ACCENT}`}>
       <div>
-        <h2 className="font-semibold">Mar: filmes e séries</h2>
+        <h2 className="font-semibold">Filmes e séries</h2>
         <p className="text-7xl font-extrabold tabular-nums leading-none my-2">{watchDays}</p>
         <p className="font-semibold">de {challenge.days} dias com {formatMinutes(today.rules.minMinutes)} ou mais</p>
         <p className="mt-2 text-sm text-[#e0f1fb]">{formatMinutes(watchMinutes)} de {challenge.totalHours}h assistidas</p>
@@ -108,6 +109,9 @@ interface ChallengeOverviewProps {
   /** Só as sessões que contam neste desafio. */
   sessions: WatchSession[];
   timerOpen: boolean;
+  attention: AttentionPoint[];
+  /** Há uma semana fechada para resumir, e se ela já foi vista. */
+  week: { seen: boolean } | null;
   /** Frases com série definida que ainda esperam tradução. */
   waitingPhrases: number;
   reviews: { pending: number; doneToday: number };
@@ -116,13 +120,17 @@ interface ChallengeOverviewProps {
   onResume: () => Promise<void>;
   onWatch: () => void;
   onManual: () => void;
+  onYesterday: () => void;
+  onAttention: () => void;
+  onWeek: () => void;
   onMine: () => void;
   onReview: () => void;
   onDeleteSession: (id: string) => Promise<void>;
 }
 
 export function ChallengeOverview({
-  challenge, progress, sessions, timerOpen, waitingPhrases, reviews, onEdit, onHistory, onResume, onWatch, onManual, onMine, onReview,
+  challenge, progress, sessions, timerOpen, attention, week, waitingPhrases, reviews, onEdit, onHistory, onResume, onWatch, onManual,
+  onYesterday, onAttention, onWeek, onMine, onReview,
   onDeleteSession
 }: ChallengeOverviewProps) {
   const { today, dayNumber, paused, streak } = progress;
@@ -130,11 +138,18 @@ export function ChallengeOverview({
   const hasPhrases = challenge.totalPhrases > 0;
   const phrasesLeft = Math.max(0, rules.phrasesPerDay - today.phrases);
 
+  const milestones = milestonesOf(challenge);
+  const nextMilestone = milestones.find(m => m.day > progress.watchDays);
+  const toMilestone = nextMilestone ? nextMilestone.day - progress.watchDays : 0;
+  // Só depois de um dia que contou: quem está parado há semanas não precisa do aviso todo dia
+  const yesterdayMissed = !paused && today.minutes === 0
+    && progress.days.at(-2)?.status === 'missed' && ['won', 'minimum'].includes(progress.days.at(-3)?.status ?? '');
+
   let subtitle = 'Os dias estão completos. Faltam as horas.';
   if (paused) subtitle = `Pausado desde ${formatDate(toLocalDateStr(challenge.pauses.at(-1)!.from))}. Nenhum dia é perdido.`;
   else if (dayNumber === 0) subtitle = `Começa em ${formatDate(challenge.startDate)}.`;
   else if (progress.expectedEnd) subtitle = `Dia ${dayNumber}. Sem falhar mais nenhum dia, você termina em ${formatDate(progress.expectedEnd)}.`;
-  else if (progress.watchDone) subtitle = 'Mar concluído. O desafio continua aberto até você terminar as frases, ou até decidir encerrar.';
+  else if (progress.watchDone) subtitle = 'Dias e horas concluídos. O desafio continua aberto até você terminar as frases, ou até decidir encerrar.';
 
   const status: string[] = [];
   if (streak > 0) status.push(`${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'}.`);
@@ -163,11 +178,42 @@ export function ChallengeOverview({
         </button>
       )}
 
-      <SeaPanel challenge={challenge} progress={progress} />
+      {attention.length > 0 && (
+        <button type="button" onClick={onAttention} className="rounded-2xl bg-[#ffe9a8] text-[#3d2c00] px-5 py-4 flex flex-wrap justify-between gap-x-4 gap-y-2 text-left cursor-pointer">
+          <span>
+            <strong>{attention.length === 1 ? '1 ponto pede sua atenção.' : `${attention.length} pontos pedem sua atenção.`}</strong>{' '}
+            {attention.map(p => p.short).join(' ')}
+          </span>
+          <span className="font-bold">Ver estratégias</span>
+        </button>
+      )}
+
+      {week && !week.seen && (
+        <button type="button" onClick={onWeek} className="rounded-2xl bg-muted px-5 py-4 flex justify-between gap-4 text-left cursor-pointer">
+          <span className="font-semibold">O resumo da sua semana está pronto</span>
+          <span className="font-semibold text-[#0a5c8f] dark:text-[#62bdf0]">Ver</span>
+        </button>
+      )}
+
+      {yesterdayMissed && (
+        <section className="rounded-2xl border border-border px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold">Ontem ficou em branco</h2>
+            <p className="text-sm text-muted-foreground">
+              {challenge.consecutive
+                ? 'Neste desafio os dias precisam ser seguidos, então a contagem recomeçou. Suas horas e frases continuam.'
+                : 'Nada do que você já fez foi apagado. O final só andou um dia.'}
+            </p>
+          </div>
+          <Button variant="outline" className={ACTION} onClick={onYesterday}>Assisti, mas não registrei</Button>
+        </section>
+      )}
+
+      <WatchPanel challenge={challenge} progress={progress} />
 
       {paused && (
         <section className="flex flex-col gap-3">
-          <Button className={`${BIG} ${SEA_BUTTON} self-start`} onClick={() => void onResume()}>Retomar desafio</Button>
+          <Button className={`${BIG} ${ACCENT_BUTTON} self-start`} onClick={() => void onResume()}>Retomar desafio</Button>
           <p className="text-sm text-muted-foreground">Quando você retomar, a data final anda os dias da pausa.</p>
         </section>
       )}
@@ -182,9 +228,9 @@ export function ChallengeOverview({
             <GoalRow
               title={today.won ? 'O dia já vale' : `Assistir mais ${formatMinutes(Math.ceil(rules.minMinutes - today.minutes))}`}
               amount={today.won ? formatMinutes(today.minutes) : `${Math.floor(today.minutes)} de ${rules.minMinutes} min`}
-              meter={<Meter sea label="Tempo assistido hoje" value={today.minutes} max={rules.minMinutes} />}
+              meter={<Meter accent label="Tempo assistido hoje" value={today.minutes} max={rules.minMinutes} />}
             >
-              <Button className={`${ACTION} ${SEA_BUTTON}`} onClick={onWatch}>Assistir na TV</Button>
+              <Button className={`${ACTION} ${ACCENT_BUTTON}`} onClick={onWatch}>Assistir na TV</Button>
               <Button variant="outline" className={ACTION} onClick={onManual}>Registrar tempo</Button>
             </GoalRow>
 
@@ -222,8 +268,8 @@ export function ChallengeOverview({
         </section>
       )}
 
-      {(hasPhrases || challenge.trackReviews) && (
-        <section aria-label="Totais" className="grid gap-6 sm:grid-cols-2 border-t border-border pt-6">
+      {(hasPhrases || challenge.trackReviews || nextMilestone) && (
+        <section aria-label="Totais" className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 border-t border-border pt-6">
           {hasPhrases && (
             <div>
               <p><strong className="text-4xl font-extrabold tabular-nums">{progress.phrases}</strong> <span className="font-semibold">de {challenge.totalPhrases} frases</span></p>
@@ -243,8 +289,18 @@ export function ChallengeOverview({
               <p className="text-sm text-muted-foreground mt-1">Conta os dias em que você abriu o app e não deixou nada pendente.</p>
             </div>
           )}
+          {nextMilestone && (
+            <div>
+              <p><strong className="text-4xl font-extrabold tabular-nums">{nextMilestone.day}</strong> <span className="font-semibold">é o próximo marco</span></p>
+              <p className="text-sm text-muted-foreground mt-1">
+                {toMilestone === 1 ? 'Falta 1 dia' : `Faltam ${toMilestone} dias`}{nextMilestone.reward && `. Recompensa: ${nextMilestone.reward}`}.
+              </p>
+            </div>
+          )}
         </section>
       )}
+
+      {week && <Button variant="outline" className={`${ACTION} self-start`} onClick={onWeek}>Resumo da semana</Button>}
 
       <SessionList sessions={sessions} onDelete={onDeleteSession} />
     </div>

@@ -9,20 +9,20 @@ date: 2026-12-13
 
 Hoje o Memorize mostra o que estudar no dia, mas não acompanha um objetivo longo. O caso que motivou esta decisão é o Desafio dos 100 dias:
 
-- 100 dias de mar e 100 horas assistidas;
+- 100 dias assistindo a filmes e séries em inglês, pelo menos 1 hora por dia, e 100 horas no total;
 - 1000 frases mineradas, 10 por dia;
 - revisões sempre em dia.
 
 Boa parte disso acontece fora do app, na Netflix do computador e na TV, e a Netflix não oferece uma API pública para consultar o que foi assistido. Ao mesmo tempo, o que acontece dentro do app só é registrado em parte.
 
-A etapa 1 da ordem sugerida está implementada na aba Objetivos, junto com o dia mínimo, que faz parte do cálculo da sequência. Os sete fluxos, com todas as telas e variações, estão no [mockup](https://claude.ai/artifact/5VGzQ76qqdtke8cmop5yU5) (privado).
+As etapas 1 e 2 da ordem sugerida estão implementadas na aba Objetivos. Os sete fluxos, com todas as telas e variações, estão no [mockup](https://claude.ai/artifact/5VGzQ76qqdtke8cmop5yU5) (privado).
 
 ## Termos
 
 - **Desafio**: plano com data de início, quantidade de dias e uma ou mais metas.
-- **Mar**: tempo assistindo a filmes e séries em inglês.
-- **Dia de mar**: dia com pelo menos 1 hora de mar. O mínimo é definido na criação do desafio.
-- **Dia mínimo**: dia ruim em que se fez pouco, por exemplo 10 minutos. Mantém a sequência, mas não é um dia de mar.
+- **Tempo assistido**: tempo vendo filmes e séries em inglês.
+- **Dia completo**: dia com pelo menos 1 hora de tempo assistido. O mínimo é definido na criação do desafio.
+- **Dia mínimo**: dia ruim em que se fez pouco, por exemplo 10 minutos. Mantém a sequência, mas não é um dia completo.
 - **Sequência**: dias seguidos com pelo menos o dia mínimo.
 - **Ritmo**: o que o plano previa até hoje, comparado com o que foi feito.
 - **Ponto de atenção**: aviso de que algo saiu do esperado, com estratégias para melhorar.
@@ -37,9 +37,9 @@ Uma estratégia é sempre texto. Ela pode levar à tela de edição, mas não te
 
 ### 2. Dias e horas são contados separadamente
 
-O mar só termina com 100 dias de mar **e** 100 horas. Assistir 3 horas em um dia soma 3 horas, mas continua valendo um dia. Perder um dia não apaga nada, só adia o final. Exigir dias seguidos é uma opção, desligada por padrão.
+A meta de assistir só termina com 100 dias completos **e** 100 horas. Assistir 3 horas em um dia soma 3 horas, mas continua valendo um dia. Perder um dia não apaga nada, só adia o final. Exigir dias seguidos é uma opção, desligada por padrão.
 
-Revisões atrasadas não impedem o dia de mar de contar. Cada meta tem seu próprio progresso.
+Revisões atrasadas não impedem o dia de contar. Cada meta tem seu próprio progresso.
 
 As revisões são feitas no Memorize, então o app marca sozinho os dias em que elas foram zeradas.
 
@@ -159,7 +159,7 @@ O uso é pessoal e para estudo, sem venda. Ainda assim, os termos do streaming p
 
 **O que precisa ser criado**
 
-- Tabelas novas para desafios, sessões de mar e testes de escuta, em uma nova versão do banco. Elas precisam entrar em `SYNCED_TABLES` ([db.ts](../../src/db/db.ts)) desde a primeira versão, já que celular e computador vão alimentar o mesmo desafio.
+- Tabelas novas para desafios, sessões assistidas e testes de escuta, em uma nova versão do banco. Elas precisam entrar em `SYNCED_TABLES` ([db.ts](../../src/db/db.ts)) desde a primeira versão, já que celular e computador vão alimentar o mesmo desafio.
 - Registro do dia em que as revisões foram zeradas. Hoje isso não é guardado e não dá para reconstruir com segurança depois.
 - Contadores de fala, Playlist, Karaokê e escrita. Hoje a fala só marca "praticou hoje" ([todayPlan.ts](../../src/utils/todayPlan.ts)), sem quantidade.
 

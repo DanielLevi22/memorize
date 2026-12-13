@@ -18,6 +18,18 @@ export interface ChallengeRecords {
   reviewDays: ReviewDay[];
 }
 
+export interface ChallengeDay {
+  date: string;
+  minutes: number;
+  phrases: number;
+  /** As revisões foram zeradas neste dia. */
+  reviewed: boolean;
+  rules: ChallengeRules;
+  status: 'won' | 'minimum' | 'missed' | 'off' | 'paused' | 'open';
+  /** O plano pedia algo neste dia, que já terminou. */
+  charged: boolean;
+}
+
 export interface ChallengeProgress {
   /** Dia do desafio, sem contar os que passaram inteiros em pausa. 0 = ainda não começou. */
   dayNumber: number;
@@ -31,6 +43,8 @@ export interface ChallengeProgress {
   reviewDays: number;
   today: { date: string; minutes: number; phrases: number; rules: ChallengeRules; won: boolean };
   minutesByDay: Map<string, number>;
+  /** Cada dia desde o início, até hoje. */
+  days: ChallengeDay[];
   /** Data em que termina sem falhar mais nenhum dia. `undefined` quando já concluiu os dias ou está em pausa. */
   expectedEnd?: string;
   paused: boolean;
@@ -158,6 +172,8 @@ export function computeProgress(challenge: Challenge, records: ChallengeRecords,
   let streak = 0;
   let dayNumber = 0;
   let phrasesExpected = initial?.phrases ?? 0;
+  const reviewed = new Set(records.reviewDays.map(d => d.id));
+  const days: ChallengeDay[] = [];
   for (let date = startDate; date <= today; date = addDays(date, 1)) {
     const rules = rulesOn(challenge, date);
     const minutes = minutesByDay.get(date) || 0;
@@ -165,14 +181,19 @@ export function computeProgress(challenge: Challenge, records: ChallengeRecords,
     const kept = won || (rules.minimumDayMinutes > 0 && minutes >= rules.minimumDayMinutes);
     const paused = pausedOn(date);
     if (!pausedAllDay(date)) dayNumber++;
+    const charged = date < today && planned(date) && !paused;
     if (won) watchDays++;
     if (kept) streak++;
-    else if (date < today && planned(date) && !paused) {
+    else if (charged) {
       streak = 0;
       // Quem já completou os dias não os perde enquanto termina as horas ou as frases
       if (challenge.consecutive && watchDays < challenge.days) watchDays = 0;
     }
-    if (date < today && planned(date) && !paused) phrasesExpected += rules.phrasesPerDay;
+    if (charged) phrasesExpected += rules.phrasesPerDay;
+    days.push({
+      date, minutes, rules, charged, phrases: phrasesByDay.get(date) || 0, reviewed: reviewed.has(date),
+      status: won ? 'won' : kept ? 'minimum' : paused ? 'paused' : !planned(date) ? 'off' : charged ? 'missed' : 'open'
+    });
   }
 
   const phrases = seen.size + (initial?.phrases ?? 0);
@@ -204,6 +225,7 @@ export function computeProgress(challenge: Challenge, records: ChallengeRecords,
     reviewDays: records.reviewDays.filter(d => d.id >= startDate && d.id <= today).length,
     today: { date: today, minutes: todayMinutes, phrases: phrasesByDay.get(today) || 0, rules: todayRules, won: todayWon },
     minutesByDay,
+    days,
     expectedEnd,
     paused,
     watchDone,

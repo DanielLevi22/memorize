@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { toast } from 'sonner';
 import { ChallengeForm, ChallengeModels } from '../components/goals/ChallengeForm';
-import { ChallengeOverview, SeaPanel } from '../components/goals/ChallengeOverview';
+import { ChallengeOverview, WatchPanel } from '../components/goals/ChallengeOverview';
 import { EditChallenge } from '../components/goals/EditChallenge';
+import { AttentionView, MilestoneView, WeekView } from '../components/goals/Insights';
 import { ManualEntry } from '../components/goals/ManualEntry';
-import { BIG, SEA_BUTTON, useNow, ViewHeader } from '../components/goals/parts';
+import { BIG, ACCENT_BUTTON, useNow, ViewHeader } from '../components/goals/parts';
 import { WatchFlow } from '../components/goals/WatchFlow';
 import { Button } from '../components/ui/button';
 import { db, DEFAULT_PRESET_ID, miningDb } from '../db/db';
@@ -14,6 +15,7 @@ import {
   collectPhrases, computeProgress, countsFrom, formatDate, formatMinutes, latestRules, mediaLabel, rulesOn
 } from '../utils/challenge';
 import { draftToChallenge, type ChallengeDraft } from '../utils/challengeDraft';
+import { alertsOf, attentionPoints, lastWeekSummary, milestonesOf, readSeen, writeSeen, type ChallengeSeen } from '../utils/challengeInsights';
 import { completeEpisodeTexts, filePendingPhrases, savePhrase } from '../utils/challengePhrases';
 import { toLocalDateStr } from '../utils/localDate';
 import { readTimer, writeTimer, type TimerNote, type WatchTimer } from '../utils/watchTimer';
@@ -25,7 +27,7 @@ interface GoalsPageProps {
   onOpenDecks: () => void;
 }
 
-type View = 'overview' | 'watch' | 'manual' | 'edit' | 'history';
+type View = 'overview' | 'watch' | 'manual' | 'yesterday' | 'edit' | 'history' | 'attention' | 'week';
 
 const PAGE = 'w-full max-w-5xl mx-auto py-2 flex flex-col gap-6';
 
@@ -54,6 +56,9 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
   const [timer, setTimerState] = useState<WatchTimer | null>(readTimer);
   const [view, setView] = useState<View>(() => readTimer() ? 'watch' : 'overview');
   const [draft, setDraft] = useState<ChallengeDraft | null>(null);
+
+  // Só para redesenhar depois de marcar algo como visto
+  const [, setSeenAt] = useState(0);
 
   const setTimer = (next: WatchTimer | null) => {
     writeTimer(next);
@@ -134,7 +139,7 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
         )}
         {active
           ? <p className="text-sm text-muted-foreground">Só dá para ter um desafio por vez. Para começar outro, conclua ou encerre o atual.</p>
-          : <Button className={`${BIG} ${SEA_BUTTON} self-start`} onClick={() => setView('overview')}>Criar desafio</Button>}
+          : <Button className={`${BIG} ${ACCENT_BUTTON} self-start`} onClick={() => setView('overview')}>Criar desafio</Button>}
       </div>
     );
   }
@@ -152,7 +157,10 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
         {finished && summary ? (
           <>
             <ViewHeader title={`Você concluiu: ${finished.name}`} subtitle={finished.endedAt ? `Em ${formatDate(toLocalDateStr(finished.endedAt))}.` : undefined} />
-            <SeaPanel challenge={finished} progress={summary} />
+            <WatchPanel challenge={finished} progress={summary} />
+            {milestonesOf(finished).at(-1)?.reward && (
+              <p>Sua recompensa: <strong>{milestonesOf(finished).at(-1)!.reward}</strong></p>
+            )}
             {extras && <p className="font-semibold">{extras}.</p>}
             <h2 className="text-xl font-bold">Criar um novo desafio</h2>
           </>
@@ -226,6 +234,20 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
     setView('overview');
   });
 
+  const seen = readSeen(active.id);
+  const markSeen = (changes: Partial<ChallengeSeen>) => {
+    writeSeen(active.id, { ...seen, ...changes });
+    setSeenAt(Date.now());
+  };
+  const milestones = milestonesOf(active);
+  const reached = milestones.filter(m => m.day <= progress.watchDays).length - 1;
+  const attention = attentionPoints(active, progress, reviews.pending);
+  const week = alertsOf(active).weekly ? lastWeekSummary(active, progress) : null;
+  const openWeek = () => {
+    if (week) markSeen({ week: week.from });
+    setView('week');
+  };
+
   const canWatch = !progress.paused && progress.dayNumber > 0;
 
   if (view === 'watch' && (timer || canWatch)) {
@@ -247,13 +269,30 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
     );
   }
 
-  if (view === 'manual') {
+  if (view === 'attention') {
+    return (
+      <div className={PAGE}>
+        <AttentionView points={attention} onBack={() => setView('overview')} onEdit={() => setView('edit')} />
+      </div>
+    );
+  }
+
+  if (view === 'week' && week) {
+    return (
+      <div className={PAGE}>
+        <WeekView week={week} hasAttention={attention.length > 0} onAttention={() => setView('attention')} onBack={() => setView('overview')} />
+      </div>
+    );
+  }
+
+  if (view === 'manual' || view === 'yesterday') {
     return (
       <div className={PAGE}>
         <ManualEntry
           sessions={records.sessions}
           startDate={active.startDate}
           today={progress.today.date}
+          forYesterday={view === 'yesterday'}
           onBack={() => setView('overview')}
           onSave={saveManual}
         />
@@ -281,6 +320,14 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
     );
   }
 
+  if (reached >= 0 && milestones[reached].day > seen.milestone) {
+    return (
+      <div className={PAGE}>
+        <MilestoneView milestones={milestones} index={reached} onContinue={() => markSeen({ milestone: milestones[reached].day })} />
+      </div>
+    );
+  }
+
   return (
     <div className={PAGE}>
       <ChallengeOverview
@@ -288,6 +335,8 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
         progress={progress}
         sessions={records.sessions.filter(s => countsFrom(s, active))}
         timerOpen={!!timer}
+        attention={attention}
+        week={week && { seen: seen.week >= week.from }}
         waitingPhrases={(pendingItems || []).filter(i => i.media).length}
         reviews={reviews}
         onEdit={() => setView('edit')}
@@ -295,6 +344,9 @@ export function GoalsPage({ decks, reviews, onOpenMining, onOpenDecks }: GoalsPa
         onResume={togglePause}
         onWatch={() => setView('watch')}
         onManual={() => setView('manual')}
+        onYesterday={() => setView('yesterday')}
+        onAttention={() => setView('attention')}
+        onWeek={openWeek}
         onMine={onOpenMining}
         onReview={onOpenDecks}
         onDeleteSession={id => db.watchSessions.delete(id)}

@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { Challenge } from '../../types';
 import { formatDate, formatMinutes, latestRules, withNewRules, type ChallengeProgress } from '../../utils/challenge';
+import { alertsOf } from '../../utils/challengeInsights';
 import { toLocalDateStr } from '../../utils/localDate';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
-import { BIG, NumberField, SEA_BUTTON, Section, ViewHeader } from './parts';
+import { AlertFields } from './AlertFields';
+import { BIG, NumberField, ACCENT_BUTTON, Section, ViewHeader } from './parts';
 
 interface EditChallengeProps {
   challenge: Challenge;
@@ -26,6 +28,8 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
   const [minimumDay, setMinimumDay] = useState(latest.minimumDayMinutes);
   const [perDay, setPerDay] = useState(latest.phrasesPerDay);
   const [phrases, setPhrases] = useState(challenge.totalPhrases);
+  const [alerts, setAlerts] = useState(alertsOf(challenge));
+  const [milestones, setMilestones] = useState(challenge.milestones);
   const [confirming, setConfirming] = useState<Action | null>(null);
 
   const hasPhrases = challenge.totalPhrases > 0;
@@ -111,10 +115,20 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
         </div>
         {problem && <p role="status" className="text-sm font-semibold text-destructive">{problem}</p>}
         <div className="flex flex-wrap gap-3">
-          <Button className={`${BIG} ${SEA_BUTTON}`} disabled={changes.length === 0 || !!problem} onClick={() => setConfirming('save')}>Salvar mudanças</Button>
+          <Button className={`${BIG} ${ACCENT_BUTTON}`} disabled={changes.length === 0 || !!problem} onClick={() => setConfirming('save')}>Salvar mudanças</Button>
           <Button variant="outline" className={BIG} onClick={onBack}>Cancelar</Button>
         </div>
       </Section>
+
+      <AlertFields
+        alerts={alerts}
+        onAlerts={setAlerts}
+        milestones={milestones}
+        onMilestones={setMilestones}
+        days={days}
+        trackReviews={challenge.trackReviews}
+      />
+      <Button variant="outline" className={`${BIG} self-start`} onClick={() => void onSave({ alerts, milestones })}>Salvar avisos e marcos</Button>
 
       <Section title="Vai viajar ou ficou doente?">
         <p className="text-sm text-muted-foreground">
@@ -154,7 +168,7 @@ export function EditChallenge({ challenge, progress, onBack, onSave, onTogglePau
             )}
             <DialogFooter>
               <Button variant="outline" className="h-11 cursor-pointer" onClick={() => setConfirming(null)}>{action.cancel}</Button>
-              <Button className={`h-11 cursor-pointer ${SEA_BUTTON}`} onClick={() => { setConfirming(null); void action.run(); }}>{action.confirm}</Button>
+              <Button className={`h-11 cursor-pointer ${ACCENT_BUTTON}`} onClick={() => { setConfirming(null); void action.run(); }}>{action.confirm}</Button>
             </DialogFooter>
           </DialogContent>
         )}
