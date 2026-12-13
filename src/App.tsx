@@ -41,6 +41,7 @@ import { exportDatabase, getTrackAudioSize, performMergeSync, replaceDatabase, t
 import { syncTrackMedia } from './utils/mediaSync';
 import { recordReview, type UndoReview } from './utils/review';
 import { ensurePersistentStorage } from './utils/persistentStorage';
+import { startExtensionBridge } from './utils/extensionBridge';
 import { BulkCardsModal } from './components/BulkCardsModal';
 import { parseSharedText } from './utils/sharedText';
 import { ReadingImportStatus } from './components/ReadingImportStatus';
@@ -553,6 +554,8 @@ function MainApp() {
       .then(day => day || db.reviewDays.put({ id: todayStr, timestamp: Date.now() }))
       .catch(err => console.error('Falha ao anotar o dia com revisões zeradas:', err));
   }, [reviewsCleared, todayStr]);
+
+  useEffect(() => startExtensionBridge(), []);
 
   // --- NOTIFICAÇÕES (dispara quando totalDue muda) ---
   useEffect(() => {

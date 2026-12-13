@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Memorize",
+  "version": "1.0.0",
+  "description": "Conta o tempo do seu desafio e guarda frases enquanto você assiste à Netflix.",
+  "icons": { "192": "icone.png" },
+  "action": { "default_icon": "icone.png", "default_title": "Memorize" },
+  "permissions": ["storage"],
+  "background": { "service_worker": "fundo.js" },
+  "content_scripts": [
+    { "matches": ["https://www.netflix.com/*"], "js": ["pagina.js"], "world": "MAIN", "run_at": "document_idle" },
+    { "matches": ["https://www.netflix.com/*"], "js": ["nucleo.js", "painel.js"], "run_at": "document_start" },
+    { "matches": ["https://memorize-three.vercel.app/*", "http://localhost/*"], "js": ["memorize.js"], "run_at": "document_start" }
+  ]
+}

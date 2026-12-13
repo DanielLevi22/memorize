@@ -1,5 +1,5 @@
 import { db, miningDb } from '../db/db';
-import type { Card, Challenge, MediaRef, MinedSentence, MiningItem, Note, TextLine } from '../types';
+import type { Card, Challenge, MediaRef, MinedSentence, MiningItem, Note, SceneRef, TextLine } from '../types';
 import { episodeLabel, phraseKey } from './challenge';
 import { translateSentences } from './readingProcessor';
 import { syncNoteCards } from './siblings';
@@ -10,11 +10,12 @@ const slug = (text: string) =>
 /** Desafio em andamento. Só pode haver um; se dois aparelhos criarem, vale o mais novo. */
 export async function getActiveChallenge(): Promise<Challenge | undefined> {
   const active = await db.challenges.where('status').equals('active').sortBy('createdAt');
-  return active.pop();
+  // Sem `pop()`: o Dexie reaproveita esta lista em consultas ao vivo, e ela não pode ser alterada
+  return active.at(-1);
 }
 
 /** Guarda a frase na hora, mesmo sem internet. Traduzir e organizar vem depois, em `filePendingPhrases`. */
-export async function savePhrase(id: string, text: string, media: MediaRef, at: number) {
+export async function savePhrase(id: string, text: string, media: MediaRef, at: number, scene?: SceneRef) {
   await miningDb.miningItems.put({
     id,
     originalText: text.trim(),
@@ -25,6 +26,7 @@ export async function savePhrase(id: string, text: string, media: MediaRef, at: 
     category: media.kind,
     theme: media.title,
     media,
+    scene,
     createdAt: at,
     updatedAt: Date.now()
   });
@@ -143,7 +145,7 @@ async function filePhrase(item: MiningItem, media: MediaRef, deckId?: string) {
   await db.transaction('rw', db.readingCollections, db.texts, db.minedSentences, async () => {
     const sentence: MinedSentence = {
       id: item.id, originalText: original, translation: translated, category: media.kind, theme: media.title,
-      source: item.source, timestamp: now, capturedAt: item.createdAt, media,
+      source: item.source, timestamp: now, capturedAt: item.createdAt, media, scene: item.scene,
       textId: await resolveEpisodeText(media), updatedAt: now
     };
     await db.minedSentences.put(sentence);
@@ -184,4 +186,14 @@ async function fileAll() {
 export function filePendingPhrases(): Promise<void> {
   filing ??= fileAll().finally(() => { filing = null; });
   return filing;
+}
+
+/** Leva as frases para a Leitura e o baralho. Sem internet elas esperam na fila, e a tela avisa. */
+export async function organizePhrases() {
+  try {
+    await completeEpisodeTexts();
+    await filePendingPhrases();
+  } catch (err) {
+    console.warn('Frases ficaram na fila de Mineração:', err);
+  }
 }
