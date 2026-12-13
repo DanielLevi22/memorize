@@ -181,6 +181,35 @@ test('extensão: avisa sem desafio e pede o nome quando a Netflix não informa',
   await panel.screenshot({ path: test.info().outputPath('painel.png') });
 });
 
+test('extensão: guardar várias frases seguidas pelo círculo', async ({ browserWithExtension: context }) => {
+  const netflix = await context.newPage();
+  await netflix.goto('https://www.netflix.com/watch/103');
+  await netflix.mouse.move(200, 200);
+  const show = (text: string) => netflix.evaluate(t => { document.querySelector('.player-timedtext-text-container')!.textContent = t; }, text);
+  const saved = async () => (context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')).evaluate(async () =>
+    Object.entries(await (globalThis as any).chrome.storage.local.get(null)).filter(([key]) => key.startsWith('phrase:')).map(([, p]: any) => p.text).sort());
+  const quick = netflix.locator('#memorize-extensao .quick');
+  await expect(quick).toBeEnabled();
+  await quick.click();
+  await expect(netflix.getByRole('status')).toContainText('Frase guardada: “That was close.”');
+
+  // A barra de espaço continua sendo o atalho de pausar da Netflix, e não outro clique no botão
+  await show('We need to go.');
+  await netflix.waitForTimeout(300);
+  await netflix.keyboard.press('Space');
+  expect(await netflix.evaluate(() => (window as any).shortcuts)).toEqual([' ']);
+  expect(await saved()).toEqual(['That was close.']);
+
+  // O botão volta logo ao normal, mesmo com o aviso de desfazer ainda na tela
+  await expect(quick).not.toHaveClass(/saved/, { timeout: 2500 });
+  await expect(netflix.getByRole('button', { name: 'Desfazer' })).toBeVisible();
+  await quick.click();
+  await expect(netflix.getByRole('status')).toContainText('Frase guardada: “We need to go.”');
+  await quick.click();
+  await expect(netflix.getByRole('status')).toContainText('Esta fala já está guardada');
+  expect(await saved()).toEqual(['That was close.', 'We need to go.']);
+});
+
 test('extensão: a frase vai com a voz original até o cartão', async ({ browserWithExtension: context }) => {
   test.setTimeout(90_000);
   const app = await context.newPage();
@@ -211,7 +240,7 @@ test('extensão: a frase vai com a voz original até o cartão', async ({ browse
   // Outra frase escrita à mão não leva o áudio da fala que estava na tela
   await panel.getByLabel('Frase', { exact: true }).fill('We will find it.');
   await panel.getByRole('button', { name: 'Guardar frase' }).click();
-  await expect(netflix.getByRole('status')).toHaveText(/^Frase guardadaDesfazer$/);
+  await expect(netflix.getByRole('status')).toContainText('Frase guardada: “We will find it.”');
 
   await expect.poll(async () => (await readTable(app, 'sceneAudios')).length, { timeout: 30_000 }).toBe(1);
   const clip = await app.evaluate(() => new Promise<{ seconds: number; loudTenths: number }>((resolve, reject) => {

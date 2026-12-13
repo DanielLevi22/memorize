@@ -5,6 +5,8 @@
   const SAVE_MS = 10_000;
   /** Abrir um episódio por engano não é assistir. */
   const MIN_SESSION_MS = 60_000;
+  /** O botão fica verde só por um instante, para não parecer travado enquanto o aviso está na tela. */
+  const SAVED_MS = 1200;
   const UNDO_MS = 8000; // menor que a espera do envio, em memorize.js
   const OFFER_MS = 20_000;
   /** Os créditos não têm fala, e o próximo episódio começa antes do último segundo. */
@@ -19,12 +21,13 @@
   let watching;             // sessão em andamento
   let before;               // leitura anterior, enquanto tocava
   let savedAt = 0;
-  let cue;                  // fala na tela, ou a última: { text, start, end, ended, finish }
+  let cue;                  // fala na tela, ou a última: { text, start, end, ended, finish, saved }
   let editing;              // fala que estava no campo quando o usuário começou a mexer no texto
   let audio = { on: false };
   const undone = new Set();
   let open = false;
   let notice;               // { text, until, undo? }; `undo` existe só quando uma frase foi guardada; `offer` abre a escolha
+  let greenUntil = 0;
   let lastMove = 0;
   // Para cada meta, o dia em que ela ainda faltava e o dia em que já foi avisada: o aviso é um só, na passagem
   const goals = { time: {}, phrases: {} };
@@ -135,14 +138,16 @@
     const { session } = player;
     if (!text || !session || !media) return;
     const id = crypto.randomUUID();
+    const same = !!from && sameSpeech(text, from);
+    const withAudio = same && hasAudio(from);
+    if (same) from.saved = id;
     const repeated = planNow()?.phraseKeys.includes(phraseKey(text)) || values('phrase:').some(p => phraseKey(p.text) === phraseKey(text));
     await put({ [`phrase:${id}`]: {
       id, text, media, at: Date.now(),
       scene: { url: `https://www.netflix.com/watch/${session.videoId}`, positionMs: Math.round(session.positionMs) }
     } });
-    const withAudio = hasAudio(from) && sameSpeech(text, from);
     if (withAudio) attachAudio(id, from).catch(err => console.warn('Memorize: frase sem áudio.', err));
-    say(repeated ? `Você já tinha guardado “${text}”. Entra neste episódio, mas não conta de novo.` : `Frase guardada${withAudio ? ' com o áudio' : ''}`, async () => {
+    say(repeated ? `Você já tinha guardado “${text}”. Entra neste episódio, mas não conta de novo.` : `Frase guardada${withAudio ? ' com o áudio' : ''}: “${text}”`, async () => {
       undone.add(id);
       delete store[`phrase:${id}`];
       await chrome.storage.local.remove([`phrase:${id}`, `audio:${id}`]);
@@ -333,7 +338,7 @@
     chime(won && (phrasesDone || plan.phrasesPerDay === 0));
     // A frase que completou a meta ainda pode ser desfeita, então o aviso dela continua na tela
     const message = reached.join(' ');
-    notice = notice && (notice.undo || notice.offer) ? { ...notice, text: `${notice.text}. ${message}` } : { text: message, until: Date.now() + UNDO_MS };
+    notice = notice && (notice.undo || notice.offer) ? { ...notice, text: `${notice.text}${/[.”]$/.test(notice.text) ? '' : '.'} ${message}` } : { text: message, until: Date.now() + UNDO_MS };
   };
 
   // ---- Tela ----
@@ -460,6 +465,7 @@
 
   function say(message, undo) {
     notice = { text: message, until: Date.now() + UNDO_MS, undo };
+    greenUntil = undo ? Date.now() + SAVED_MS : 0;
     render();
   }
 
@@ -537,7 +543,7 @@
 
     const subtitle = subtitleNow();
     const canSave = canSaveSubtitle();
-    const saved = !!notice?.undo;
+    const saved = !!notice?.undo && now < greenUntil;
     const quickLabel = canSave || !plan ? 'Guardar frase' : 'Escrever frase';
     // Sem legenda para guardar, o círculo leva ao painel; sem desafio, o painel não tem onde escrever
     $('.quick').disabled = !canSave && !plan;
@@ -655,7 +661,10 @@
   $('.count').onclick = toggle;
   $('.close').onclick = toggle;
   $('.quick').onclick = () => {
-    if (canSaveSubtitle()) return void savePhrase(subtitleNow(), cue);
+    if (canSaveSubtitle()) {
+      if (cue.saved && !undone.has(cue.saved)) return say('Esta fala já está guardada');
+      return void savePhrase(subtitleNow(), cue);
+    }
     if (!open) toggle();
     textarea.focus();
   };
@@ -691,6 +700,10 @@
     resolveMedia();
     render();
   };
+
+  // Com o foco no botão clicado, a barra de espaço guardaria outra frase em vez de pausar o vídeo.
+  // Quem usa o teclado chega com `detail` zero e continua com o foco
+  root.addEventListener('click', e => { if (e.detail > 0) e.target.closest('button')?.blur(); }, true);
 
   // A Netflix usa letras e cliques como atalhos. Este script carrega antes dela e segura os que são do painel
   for (const type of ['keydown', 'keyup', 'keypress']) {
