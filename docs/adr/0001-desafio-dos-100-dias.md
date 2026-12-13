@@ -198,10 +198,22 @@ Frases mineradas, revisões, sessões de leitura, mensagens da conversação e e
 5. Sinal de expressão conhecida e botão para rever a cena.
 6. Legenda por fase, teste de escuta no app e treino extra na extensão.
 
+## Investigação da extensão
+
+A pasta `extensao/` tem uma extensão de teste que mostra, na página da Netflix, o que dá para ler. Em 13/12/2026 ela foi testada com um episódio real, no Chrome do computador. A troca de dados com o app foi testada em páginas simuladas (`e2e/extension.spec.ts`).
+
+| Pergunta | Resultado |
+|---|---|
+| Série, temporada e episódio | Funciona. O player informa o id do vídeo, e a própria Netflix devolve o resto. O título do episódio veio em português, então o vínculo deve usar o id, e não o nome |
+| Legenda | Funciona, com a frase que está na tela |
+| Tempo | Funciona, contando só enquanto toca |
+| Voltar a uma cena | Funciona |
+| Abrir no minuto pelo link | Funciona no computador, com `?t=` em segundos. Falta testar no celular |
+| Trocar dados com o app | Funciona nos dois sentidos, sem servidor. Precisa ser no mesmo navegador |
+
+Nada disso é documentado pela Netflix, que já mudou o endereço dos dados neste ano. Se a leitura falhar, a extensão pede o nome da série e continua contando o tempo.
+
 ## A verificar antes de construir
 
 - Licença de cada áudio do teste de escuta. Uma fonte a avaliar é a VOA Learning English.
-- Se o player do streaming informa o nome da série e do episódio de forma confiável. Se não, a extensão pede o nome uma vez.
-- Se o streaming abre o episódio direto no minuto pedido, no computador e no celular.
-- Como a extensão e o app trocam dados nos dois sentidos: metas, progresso e expressões estudadas vão para a extensão; tempo e frases voltam para o app.
-- Se a extensão consegue voltar a uma cena e tocá-la de forma confiável no player do streaming.
+- Se o link com `?t=` abre o episódio no minuto também no aplicativo da Netflix no celular.
