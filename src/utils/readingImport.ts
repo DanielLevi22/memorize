@@ -2,7 +2,7 @@ import { toast } from 'sonner';
 import { db } from '../db/db';
 import type { AIService } from '../services/ai/types';
 import type { ReadingImportJob, ReadingLine } from '../types';
-import { planAIImport, processChunkWithAI, splitSentences, translateSentences } from './readingProcessor';
+import { planImport, processChunkWithAI, translateSentences } from './readingProcessor';
 
 /**
  * Importação de textos longos em segundo plano.
@@ -12,6 +12,9 @@ import { planAIImport, processChunkWithAI, splitSentences, translateSentences } 
  */
 
 const FREE_API_CHUNK = 5;
+// Modelos locais têm menos espaço para contexto e resposta
+const OLLAMA_CHUNK = 8;
+const GEMINI_CHUNK = 30;
 
 let runningJobId: string | null = null;
 const listeners = new Set<() => void>();
@@ -36,15 +39,8 @@ export async function createImportJob(input: {
 }): Promise<string> {
   const { textId, mode, sourceText, provider, pdfFile } = input;
 
-  let plan: { chunks: string[][]; translations?: [string, string][] };
-  if (mode === 'gemini') {
-    plan = planAIImport(sourceText, provider);
-  } else {
-    const sentences = splitSentences(sourceText);
-    const chunks: string[][] = [];
-    for (let i = 0; i < sentences.length; i += FREE_API_CHUNK) chunks.push(sentences.slice(i, i + FREE_API_CHUNK));
-    plan = { chunks };
-  }
+  const chunkSize = mode === 'mymemory' ? FREE_API_CHUNK : provider === 'ollama' ? OLLAMA_CHUNK : GEMINI_CHUNK;
+  const plan = planImport(sourceText, chunkSize);
   if (plan.chunks.length === 0) throw new Error('Nenhuma frase encontrada no texto.');
 
   const id = crypto.randomUUID();
@@ -107,8 +103,12 @@ export async function runImportJob(jobId: string, aiService: AIService): Promise
       const chunk = job.chunks[job.nextChunk];
       const lines = job.mode === 'gemini'
         ? (await processChunkWithAI(chunk, aiService, job.translations)).lines
-        : await translateSentences(chunk);
-      await saveChunk(jobId, job.nextChunk, lines);
+        : await translateSentences(chunk, job.translations);
+      const contexts = new Map(job.contexts);
+      await saveChunk(jobId, job.nextChunk, lines.map(line => {
+        const context = contexts.get(line.original);
+        return context ? { ...line, context } : line;
+      }));
     }
   } catch (err) {
     const error = err instanceof Error ? err.message : 'Erro desconhecido';
