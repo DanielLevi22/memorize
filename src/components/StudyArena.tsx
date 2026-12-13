@@ -3,6 +3,7 @@ import { ArrowLeft, Eye, AlertCircle, Volume2, Mic, Lock, Languages, RefreshCw, 
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 import type { Card, DeckPreset } from '../types';
+import { getSceneAudio } from '../utils/sceneAudio';
 import { 
   getFriendlyInterval, 
   calculateNextReview,
@@ -272,6 +273,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
     }
 
     let url: string | null = null;
+    let left = false;
     const shouldAutoplay = preset ? !preset.disableAutoplay : autoPlayAudio;
 
     if (currentCard) {
@@ -286,9 +288,9 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
         window.speechSynthesis.cancel();
       }
 
-      if (currentCard.audio) {
+      const loadAudio = (blob: Blob) => {
         try {
-          url = URL.createObjectURL(currentCard.audio);
+          url = URL.createObjectURL(blob);
           setAudioUrl(url);
 
           if (shouldAutoplay) {
@@ -309,17 +311,24 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
           console.error("Erro ao carregar áudio:", err);
           setIsPlaying(false);
         }
+      };
+
+      if (currentCard.audio) {
+        loadAudio(currentCard.audio);
       } else {
         setAudioUrl(null);
         setIsPlaying(false);
-        // Auto-play do TTS em inglês (only when enabled)
-        if (shouldAutoplay) {
-          speakText(termText, 'en');
-        }
+        // A voz original da cena, se a frase veio com ela; senão, a voz sintética
+        void getSceneAudio(currentCard.noteId).catch(() => undefined).then(sceneAudio => {
+          if (left) return;
+          if (sceneAudio) loadAudio(sceneAudio);
+          else if (shouldAutoplay) speakText(termText, 'en');
+        });
       }
     }
 
     return () => {
+      left = true;
       if (url) {
         URL.revokeObjectURL(url);
       }
@@ -389,8 +398,7 @@ export const StudyArena: React.FC<StudyArenaProps> = ({
     }
 
     // Toca do início se for a primeira reprodução ou se foi finalizada
-    if (currentCard.audio) {
-      if (!audioUrl) return;
+    if (audioUrl) {
       try {
         const audio = new Audio(audioUrl);
         activeAudioRef.current = audio;

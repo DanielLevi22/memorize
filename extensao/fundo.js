@@ -1,10 +1,33 @@
-// O botão da barra do navegador abre e fecha o painel, e mostra os minutos do dia.
-chrome.action.onClicked.addListener(tab => {
-  // Fora da Netflix não há painel para abrir
-  chrome.tabs.sendMessage(tab.id, { type: 'toggle' }).catch(() => {});
+// O botão da barra do navegador abre o painel e liga o áudio original: o Chrome só permite
+// ouvir uma aba depois desse clique.
+chrome.action.onClicked.addListener(async tab => {
+  try {
+    const { wantsAudio } = await chrome.tabs.sendMessage(tab.id, { type: 'clicked' });
+    if (wantsAudio) await startAudio(tab.id);
+  } catch {
+    // Fora da Netflix não há painel para abrir
+  }
 });
 
-chrome.runtime.onMessage.addListener(({ type, text }, { tab }) => {
+async function startAudio(tabId) {
+  let result;
+  try {
+    if (!(await chrome.offscreen.hasDocument())) {
+      await chrome.offscreen.createDocument({
+        url: 'gravador.html', reasons: ['USER_MEDIA'], justification: 'Recortar o áudio das frases que o usuário guarda.'
+      });
+    }
+    const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
+    result = await chrome.runtime.sendMessage({ target: 'gravador', type: 'start', streamId, tabId });
+  } catch (err) {
+    result = { on: false, error: String(err) };
+  }
+  if (result.error) console.warn('Memorize: áudio não ligado.', result.error);
+  await chrome.tabs.sendMessage(tabId, { type: 'audio', on: result.on, failed: !result.on });
+}
+
+chrome.runtime.onMessage.addListener(({ type, text, tabId }, { tab }) => {
+  if (type === 'audio-ended') chrome.tabs.sendMessage(tabId, { type: 'audio', on: false }).catch(() => {});
   if (type !== 'badge' || !tab) return;
   void chrome.action.setBadgeBackgroundColor({ color: '#0a5c8f' });
   void chrome.action.setBadgeText({ tabId: tab.id, text });

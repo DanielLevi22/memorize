@@ -400,6 +400,12 @@ export interface MinedSentence {
 }
 
 /** Onde a frase foi dita, para poder abrir a cena de novo. */
+/** Voz original de uma frase guardada. O id é o da frase. */
+export interface SceneAudio {
+  id: string;
+  audio: Blob;
+}
+
 export interface SceneRef {
   url: string;
   positionMs: number;

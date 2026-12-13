@@ -39,6 +39,7 @@ import { requestAccessToken, findBackupFile, downloadBackupFile, createBackupFil
 import { encryptData, decryptData } from './utils/crypto';
 import { exportDatabase, getTrackAudioSize, performMergeSync, replaceDatabase, type ExportPayload } from './utils/sync';
 import { syncTrackMedia } from './utils/mediaSync';
+import { syncSceneAudios } from './utils/sceneAudio';
 import { recordReview, type UndoReview } from './utils/review';
 import { ensurePersistentStorage } from './utils/persistentStorage';
 import { startExtensionBridge } from './utils/extensionBridge';
@@ -1008,6 +1009,7 @@ function MainApp() {
     await db.notes.clear();
     await db.revisions.clear();
     await db.importJobs.clear();
+    await db.sceneAudios.clear();
     // Limpar este aparelho não é pedir para apagar os dados da nuvem
     await db.flushDeletionLogs();
     await db.deletions.clear();
@@ -1174,13 +1176,14 @@ function MainApp() {
         }
       }
 
-      // 3. Áudios das faixas, em arquivos separados
+      // 3. Áudios das faixas e das frases, em arquivos separados
       setSyncProgress(85);
       setSyncStatusMessage('Verificando áudios das playlists...');
-      const media = await syncTrackMedia(createDriveMediaStore(token), password, {
-        onProgress: setSyncStatusMessage,
-        replaceExisting: passwordChanged
-      });
+      const store = createDriveMediaStore(token);
+      const mediaOptions = { onProgress: setSyncStatusMessage, replaceExisting: passwordChanged };
+      const media = await syncTrackMedia(store, password, mediaOptions);
+      setSyncStatusMessage('Verificando áudios das frases...');
+      const failedAudios = media.failed + (await syncSceneAudios(store, password, mediaOptions)).failed;
 
       sessionStorage.setItem('memorize_sync_password', password);
       const now = Date.now();
@@ -1189,8 +1192,8 @@ function MainApp() {
       setSyncProgress(100);
       setSyncStatusMessage('Sincronização concluída!');
 
-      if (media.failed > 0) {
-        toast.warning(`Dados sincronizados, mas ${media.failed} áudio(s) falharam. Sincronize de novo para tentar outra vez.`);
+      if (failedAudios > 0) {
+        toast.warning(`Dados sincronizados, mas ${failedAudios} áudio(s) falharam. Sincronize de novo para tentar outra vez.`);
       } else if (forceMode === 'upload') {
         toast.success('Upload completo concluído. Dados locais salvos no Google Drive!');
       } else if (forceMode === 'download') {
@@ -1200,7 +1203,7 @@ function MainApp() {
       }
 
       if (fileInfo && forceMode !== 'upload') {
-        setTimeout(() => window.location.reload(), media.failed > 0 ? 4000 : 1000);
+        setTimeout(() => window.location.reload(), failedAudios > 0 ? 4000 : 1000);
       }
     } catch (err: any) {
       console.error(err);
