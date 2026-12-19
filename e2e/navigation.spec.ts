@@ -18,3 +18,12 @@ test('todas as abas abrem sem erros', async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+
+test('no celular dá para sincronizar pelo cabeçalho', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openApp(page);
+  const header = page.locator('header').first();
+  expect(await header.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  await header.getByRole('button', { name: 'Sincronizar' }).click();
+  await expect(page.getByPlaceholder('Digite sua senha de sincronização...')).toBeVisible();
+});
