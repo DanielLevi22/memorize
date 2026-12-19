@@ -2,11 +2,14 @@
 
 function arrayBufferToBase64(buffer: ArrayBuffer | Uint8Array): string {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  // Em blocos: somar um caractere por vez cria um objeto por byte e estoura a memória da aba em
+  // backups grandes. Múltiplo de 3, para só o último bloco ter preenchimento (`=`).
+  const chunkSize = 0x6000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + chunkSize))));
   }
-  return btoa(binary);
+  return parts.join('');
 }
 
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
