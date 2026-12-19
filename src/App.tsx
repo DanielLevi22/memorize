@@ -1528,16 +1528,16 @@ function MainApp() {
             </Button>
             
             <div className="flex items-center gap-2">
-              <Sparkles className="text-primary fill-primary/10" size={18} />
+              <Sparkles className="hidden sm:block text-primary fill-primary/10" size={18} />
               <h1 className="font-extrabold text-lg text-foreground tracking-tight">Memorize</h1>
             </div>
 
-            {/* Top Navigation Menu (Simplified - Sync only) */}
-            <div className="hidden md:flex items-center gap-2">
+            {/* Busca e sincronização; no celular fica só o ícone de sincronizar */}
+            <div className="flex items-center gap-2">
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-xs font-extrabold px-3.5 py-1.5 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-all duration-150 border border-border/80 gap-2"
+                className="hidden md:inline-flex text-xs font-extrabold px-3.5 py-1.5 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-all duration-150 border border-border/80 gap-2"
                 onClick={() => setIsSearchOpen(true)}
               >
                 <Search size={13} />
@@ -1547,9 +1547,10 @@ function MainApp() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-xs font-extrabold px-3.5 py-1.5 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-all duration-150 border border-border/80 gap-2 flex items-center"
+                className="text-xs font-extrabold px-2 md:px-3.5 py-1.5 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-all duration-150 border border-border/80 gap-2 flex items-center"
                 onClick={handleSync}
                 disabled={isSyncing}
+                aria-label="Sincronizar"
                 title={
                   DRIVE_CLIENT_ID 
                     ? `Sincronização na Nuvem ativa (Google Drive)${lastSyncTime ? `\nÚltimo Sync: ${new Date(lastSyncTime).toLocaleString('pt-BR')}` : ''}`
@@ -1559,7 +1560,7 @@ function MainApp() {
                 {isSyncing ? (
                   <>
                     <RefreshCw size={13} className="animate-spin text-primary" />
-                    <span>Sincronizando...</span>
+                    <span className="hidden md:inline">Sincronizando...</span>
                   </>
                 ) : (
                   <>
@@ -1568,7 +1569,7 @@ function MainApp() {
                     ) : (
                       <RefreshCw size={12} />
                     )}
-                    <span>Sincronizar</span>
+                    <span className="hidden md:inline">Sincronizar</span>
                   </>
                 )}
               </Button>
